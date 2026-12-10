@@ -28,6 +28,7 @@ interface Schedule {
   endDate: Timestamp | string;
   period: string;
   broadcast?: string;
+  status?: string;
   validadeTratada?: boolean;
   veiculacaoTratada?: boolean;
   createdAt?: Timestamp | string;
@@ -75,6 +76,33 @@ const parseDate = (date: string | Timestamp): Date | null => {
     return isNaN(parsedDate.getTime()) ? null : parsedDate;
   }
   return null;
+};
+
+const getScheduleReferenceTime = (schedule: Schedule): number => {
+  const createdAt = schedule.createdAt ? parseDate(schedule.createdAt) : null;
+  if (createdAt) return createdAt.getTime();
+  const startDate = parseDate(schedule.startDate);
+  return startDate ? startDate.getTime() : 0;
+};
+
+const calculateAdoptionPercentages = (counts: number[]): number[] => {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total === 0) return counts.map(() => 0);
+
+  const rawPercentages = counts.map(count => (count / total) * 100);
+  const percentages = rawPercentages.map(Math.floor);
+  let remaining = 100 - percentages.reduce((sum, percentage) => sum + percentage, 0);
+
+  const byFraction = rawPercentages
+    .map((percentage, index) => ({ index, fraction: percentage - percentages[index] }))
+    .sort((a, b) => b.fraction - a.fraction);
+
+  for (let index = 0; index < byFraction.length && remaining > 0; index++) {
+    percentages[byFraction[index].index] += 1;
+    remaining--;
+  }
+
+  return percentages;
 };
 
 // Tooltip enxuto dos gráficos de barra: exibe apenas a quantidade de clientes do dia.
@@ -395,53 +423,75 @@ const Dashboard = () => {
   }, [allSchedules, clientNamesById, selectedWeek]);
 
   const playlistAdoption = useMemo(() => {
+    const normalizeKey = (value?: string) => (value ?? '').trim().toLowerCase();
     const latestByClient = new Map<string, Schedule>();
 
     allSchedules.forEach(schedule => {
       const broadcast = schedule.broadcast?.trim();
       if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+      if (schedule.status === 'cancelled') return;
 
-      const clientKey = schedule.client || schedule.clientName || schedule.id;
+      const clientKey = normalizeKey(schedule.client || schedule.clientName || schedule.id);
+      if (!clientKey) return;
+
       const current = latestByClient.get(clientKey);
-      if (!current) {
-        latestByClient.set(clientKey, schedule);
-        return;
-      }
-
-      const scheduleCreatedAt = schedule.createdAt ? parseDate(schedule.createdAt) : null;
-      const currentCreatedAt = current.createdAt ? parseDate(current.createdAt) : null;
-      const scheduleStartDate = parseDate(schedule.startDate);
-      const currentStartDate = parseDate(current.startDate);
-      const scheduleReference = scheduleCreatedAt ?? scheduleStartDate;
-      const currentReference = currentCreatedAt ?? currentStartDate;
-
-      if ((scheduleReference?.getTime() ?? 0) > (currentReference?.getTime() ?? 0)) {
+      if (!current || getScheduleReferenceTime(schedule) > getScheduleReferenceTime(current)) {
         latestByClient.set(clientKey, schedule);
       }
     });
 
     let mescladaCount = 0;
     let natalCount = 0;
+    const nonAdoptedClients: string[] = [];
 
-    latestByClient.forEach(schedule => {
-      const broadcast = schedule.broadcast?.trim();
-      if (broadcast === 'Mesclada') mescladaCount += 1;
-      else if (broadcast === '100% Natal') natalCount += 1;
-    });
+    if (clientNamesById.size > 0) {
+      clientNamesById.forEach((name, id) => {
+        const schedule =
+          latestByClient.get(normalizeKey(id)) ??
+          latestByClient.get(normalizeKey(name));
 
-    const totalClients = mescladaCount + natalCount;
-    const mescladaPercentage = totalClients > 0
-      ? Math.round((mescladaCount / totalClients) * 100)
-      : 0;
+        if (!schedule) {
+          nonAdoptedClients.push(name || 'Cliente sem nome');
+          return;
+        }
+
+        const broadcast = schedule.broadcast?.trim();
+        if (broadcast === 'Mesclada') mescladaCount += 1;
+        else if (broadcast === '100% Natal') natalCount += 1;
+      });
+    } else {
+      latestByClient.forEach(schedule => {
+        const broadcast = schedule.broadcast?.trim();
+        if (broadcast === 'Mesclada') mescladaCount += 1;
+        else if (broadcast === '100% Natal') natalCount += 1;
+      });
+    }
+
+    nonAdoptedClients.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    const nonAdoptedCount = nonAdoptedClients.length;
+    const totalClients = clientNamesById.size > 0
+      ? clientNamesById.size
+      : mescladaCount + natalCount;
+    const totalAdopters = mescladaCount + natalCount;
+    const [mescladaPercentage, natalPercentage, nonAdoptedPercentage] = calculateAdoptionPercentages([
+      mescladaCount,
+      natalCount,
+      nonAdoptedCount,
+    ]);
 
     return {
       mescladaCount,
       natalCount,
+      nonAdoptedCount,
+      nonAdoptedClients,
       totalClients,
       mescladaPercentage,
-      natalPercentage: totalClients > 0 ? 100 - mescladaPercentage : 0,
+      natalPercentage,
+      nonAdoptedPercentage,
+      adoptionRate: totalClients > 0 ? Math.round((totalAdopters / totalClients) * 100) : 0,
     };
-  }, [allSchedules]);
+  }, [allSchedules, clientNamesById]);
 
   const handlePreviousWeek = () => {
     setWeekReferenceDate(prev => addDays(prev, -7));
@@ -639,9 +689,13 @@ const Dashboard = () => {
           <PlaylistAdoptionCard
             mescladaCount={playlistAdoption.mescladaCount}
             natalCount={playlistAdoption.natalCount}
+            nonAdoptedCount={playlistAdoption.nonAdoptedCount}
             totalClients={playlistAdoption.totalClients}
             mescladaPercentage={playlistAdoption.mescladaPercentage}
             natalPercentage={playlistAdoption.natalPercentage}
+            nonAdoptedPercentage={playlistAdoption.nonAdoptedPercentage}
+            adoptionRate={playlistAdoption.adoptionRate}
+            nonAdoptedClients={playlistAdoption.nonAdoptedClients}
             activeFilter={playlistFilter}
             onSelect={handlePlaylistFilterSelect}
           />

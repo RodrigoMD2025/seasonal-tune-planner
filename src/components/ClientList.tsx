@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, Users, Edit, Trash2, Music, Loader2, Phone, Mail, UserRound } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -22,22 +23,46 @@ interface Client {
   contact?: string;
   status?: "active" | "inactive";
   createdAt: Date;
+  adoptionPlaylist?: "Mesclada" | "100% Natal" | null;
 }
 
 interface Schedule {
   client: string; // ID do cliente
   clientName: string; // Nome do cliente
   status: "draft" | "scheduled" | "active" | "completed" | "cancelled";
+  broadcast?: string;
+  startDate?: string | Timestamp;
+  createdAt?: string | Timestamp;
 }
+
+type AdoptionFilter = "all" | "adopted" | "not-adopted";
 
 const getMusicStyleColor = (style: string) => {
   // Todos os estilos musicais agora serão azuis
   return "bg-blue-500 text-white";
 };
 
+const getAdoptionBadgeColor = (playlist: Client['adoptionPlaylist']) => {
+  if (playlist === "100% Natal") return "bg-christmas-red text-christmas-white";
+  if (playlist === "Mesclada") return "bg-amber-500 text-white";
+  return "bg-gray-600 text-white";
+};
+
+const getScheduleReferenceTime = (schedule: Schedule): number => {
+  const toTime = (value?: string | Timestamp) => {
+    if (!value) return 0;
+    if (value instanceof Timestamp) return value.toMillis();
+    const parsed = new Date(value);
+    return isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+  };
+
+  return toTime(schedule.createdAt) || toTime(schedule.startDate);
+};
+
 export const ClientList = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [adoptionFilter, setAdoptionFilter] = useState<AdoptionFilter>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -70,13 +95,41 @@ export const ClientList = () => {
         }
       });
 
-      // 4. Anexar contagem de agendamentos ativos aos clientes
-      clientsList = clientsList.map(client => ({
-        ...client,
-        activeSchedules: activeSchedulesMap.get(client.name) || 0,
-      }));
+      // 4. Identificar a playlist natalina mais recente de cada cliente.
+      // Quem não possui agendamento Mesclada/100% Natal é considerado não adotante.
+      const normalizeKey = (value?: string) => (value ?? '').trim().toLowerCase();
+      const latestPlaylistByClient = new Map<string, Schedule>();
 
-      // 5. Organizar a lista de clientes em ordem alfabética
+      allSchedules.forEach(schedule => {
+        const broadcast = schedule.broadcast?.trim();
+        if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+        if (schedule.status === 'cancelled') return;
+
+        const clientKey = normalizeKey(schedule.client || schedule.clientName);
+        if (!clientKey) return;
+
+        const current = latestPlaylistByClient.get(clientKey);
+        if (!current || getScheduleReferenceTime(schedule) > getScheduleReferenceTime(current)) {
+          latestPlaylistByClient.set(clientKey, schedule);
+        }
+      });
+
+      // 5. Anexar contagem de agendamentos ativos e status de adesão aos clientes
+      clientsList = clientsList.map(client => {
+        const latestPlaylist =
+          latestPlaylistByClient.get(normalizeKey(client.id)) ??
+          latestPlaylistByClient.get(normalizeKey(client.name));
+
+        return {
+          ...client,
+          activeSchedules: activeSchedulesMap.get(client.name) || 0,
+          adoptionPlaylist: latestPlaylist
+            ? (latestPlaylist.broadcast?.trim() === '100% Natal' ? '100% Natal' : 'Mesclada')
+            : null,
+        };
+      });
+
+      // 6. Organizar a lista de clientes em ordem alfabética
       clientsList.sort((a, b) => a.name.localeCompare(b.name));
 
       setClients(clientsList);
@@ -126,10 +179,19 @@ export const ClientList = () => {
     setIsEditDialogOpen(true);
   };
 
-  const filteredClients = clients.filter(client =>
-    client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    client.musicStyle.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const nonAdoptedCount = clients.filter(client => !client.adoptionPlaylist).length;
+
+  const filteredClients = clients.filter(client => {
+    const matchesSearch =
+      client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      client.musicStyle.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const matchesAdoption =
+      adoptionFilter === 'all' ||
+      (adoptionFilter === 'adopted' ? !!client.adoptionPlaylist : !client.adoptionPlaylist);
+
+    return matchesSearch && matchesAdoption;
+  });
 
   if (loading) {
     return (
@@ -150,19 +212,37 @@ export const ClientList = () => {
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-3 mb-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="text-left">
           <h3 className="text-lg font-semibold text-foreground">Clientes Cadastrados</h3>
-          <p className="text-sm text-muted-foreground">Gerencie a base de clientes e estilos musicais</p>
+          <p className="text-sm text-muted-foreground">
+            Gerencie a base de clientes e estilos musicais
+            {clients.length > 0 && ` • ${nonAdoptedCount} de ${clients.length} não adotaram`}
+          </p>
         </div>
-        <div className="relative w-72">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-          <Input
-            placeholder="Buscar clientes ou estilos..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
-          />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Select
+            value={adoptionFilter}
+            onValueChange={(value) => setAdoptionFilter(value as AdoptionFilter)}
+          >
+            <SelectTrigger className="w-full sm:w-[190px]" aria-label="Filtrar por adesão">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as adesões</SelectItem>
+              <SelectItem value="adopted">Adotaram</SelectItem>
+              <SelectItem value="not-adopted">Não adotaram</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+            <Input
+              placeholder="Buscar clientes ou estilos..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+          </div>
         </div>
       </div>
 
@@ -187,6 +267,9 @@ export const ClientList = () => {
                       <div className={`text-xs ${client.activeSchedules > 0 ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>
                         {client.activeSchedules} agendamento{client.activeSchedules !== 1 ? 's' : ''} ativo{client.activeSchedules !== 1 ? 's' : ''}
                       </div>
+                      <Badge className={getAdoptionBadgeColor(client.adoptionPlaylist)}>
+                        {client.adoptionPlaylist ?? "Não adotou"}
+                      </Badge>
                     </div>
                   </div>
                 </div>
@@ -252,13 +335,16 @@ export const ClientList = () => {
         <div className="text-center py-12">
           <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3 className="text-lg font-medium text-foreground mb-2">
-            {searchTerm ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
+            {searchTerm || adoptionFilter !== 'all' ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
           </h3>
           <p className="text-muted-foreground mb-4">
-            {searchTerm 
-              ? "Tente ajustar os termos da busca" 
-              : "Comece importando sua planilha de clientes" // Ou adicione um botão para adicionar
-            }
+            {searchTerm
+              ? "Tente ajustar os termos da busca"
+              : adoptionFilter === 'adopted'
+                ? "Nenhum cliente com playlist natalina cadastrada."
+                : adoptionFilter === 'not-adopted'
+                  ? "Todos os clientes cadastrados adotaram uma playlist natalina."
+                  : "Comece importando sua planilha de clientes"}
           </p>
         </div>
       )}

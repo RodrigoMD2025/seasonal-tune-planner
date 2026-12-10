@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar, Download, FileSpreadsheet, Filter, Loader2, CheckCircle } from "lucide-react";
+import { Download, FileSpreadsheet, Filter, Loader2, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
@@ -15,6 +15,7 @@ import * as XLSX from 'xlsx';
 
 interface Schedule {
   id: string;
+  client?: string;
   clientName: string;
   musicStyle: string;
   startDate: string | Timestamp;
@@ -27,6 +28,28 @@ interface Schedule {
   observation?: string;
 }
 
+interface Client {
+  id: string;
+  name: string;
+  musicStyle: string;
+  status?: 'active' | 'inactive';
+  phone?: string;
+  email?: string;
+  contact?: string;
+  createdAt?: Timestamp | string | Date;
+}
+
+interface AdoptionRecord {
+  client: Client;
+  adopted: boolean;
+  playlist: 'Mesclada' | '100% Natal' | null;
+  scheduleCount: number;
+  lastStartDate: Date | null;
+}
+
+type ReportType = 'schedules' | 'adoption' | 'complete';
+type AdoptionFilter = 'all' | 'adopted' | 'not-adopted';
+
 interface ReportOptions {
   includeAll: boolean;
   includeActive: boolean;
@@ -37,8 +60,9 @@ interface ReportOptions {
   sortBy: 'client' | 'startDate' | 'status';
 }
 
-const parseDate = (date: string | Timestamp): Date | null => {
+const parseDate = (date: string | Timestamp | Date): Date | null => {
   if (date instanceof Timestamp) return date.toDate();
+  if (date instanceof Date) return date;
   if (typeof date === 'string') {
     let parsedDate = parse(date, 'yyyy-MM-dd', new Date());
     if (isNaN(parsedDate.getTime())) { 
@@ -47,6 +71,13 @@ const parseDate = (date: string | Timestamp): Date | null => {
     return isNaN(parsedDate.getTime()) ? null : parsedDate;
   }
   return null;
+};
+
+const getScheduleReferenceTime = (schedule: Schedule): number => {
+  const createdAt = schedule.createdAt ? parseDate(schedule.createdAt) : null;
+  if (createdAt) return createdAt.getTime();
+  const startDate = parseDate(schedule.startDate);
+  return startDate ? startDate.getTime() : 0;
 };
 
 const getDynamicStatus = (schedule: Schedule): Schedule['status'] => {
@@ -82,11 +113,133 @@ const getStatusText = (status: string) => {
   }
 };
 
+const ADOPTION_RULE_DESCRIPTION = 'Cliente sem agendamento ativo com playlist Mesclada ou 100% Natal é considerado não adotante.';
+
+const REPORT_TYPE_DESCRIPTIONS: Record<ReportType, string> = {
+  schedules: 'Exporta os agendamentos com status, datas, transmissão e observações.',
+  adoption: 'Exporta o resumo e a adesão por cliente. Os não adotantes são identificados automaticamente.',
+  complete: 'Gera um arquivo Excel com as abas Resumo, Adesão por Cliente e Agendamentos.',
+};
+
+const SCHEDULE_COLUMN_WIDTHS = [
+  { wch: 5 },
+  { wch: 25 },
+  { wch: 20 },
+  { wch: 15 },
+  { wch: 12 },
+  { wch: 12 },
+  { wch: 15 },
+  { wch: 15 },
+  { wch: 30 },
+  { wch: 40 },
+  { wch: 15 },
+];
+
+const ADOPTION_COLUMN_WIDTHS = [
+  { wch: 5 },
+  { wch: 28 },
+  { wch: 15 },
+  { wch: 15 },
+  { wch: 14 },
+  { wch: 14 },
+  { wch: 10 },
+  { wch: 14 },
+  { wch: 18 },
+  { wch: 28 },
+  { wch: 20 },
+  { wch: 15 },
+];
+
+const SUMMARY_COLUMN_WIDTHS = [
+  { wch: 32 },
+  { wch: 80 },
+];
+
+const buildScheduleReportData = (schedules: Schedule[]) =>
+  schedules.map((schedule, index) => ({
+    'Nº': index + 1,
+    'Cliente': schedule.clientName,
+    'Período': schedule.period,
+    'Estilo Musical': schedule.musicStyle,
+    'Data Início': formatDate(schedule.startDate),
+    'Data Término': formatDate(schedule.endDate),
+    'Status': getStatusText(getDynamicStatus(schedule)),
+    'Transmissão': schedule.broadcast,
+    'Tipos de Playlist': schedule.playlistTypes.join(', '),
+    'Observação': schedule.observation?.trim() || '',
+    'Criado em': schedule.createdAt ? formatDate(schedule.createdAt) : 'N/A'
+  }));
+
+const buildAdoptionReportData = (records: AdoptionRecord[]) =>
+  records.map((record, index) => ({
+    'Nº': index + 1,
+    'Cliente': record.client.name,
+    'Estilo Musical': record.client.musicStyle,
+    'Status do Cliente': record.client.status === 'inactive' ? 'Inativo' : 'Ativo',
+    'Adesão': record.adopted ? 'Adotou' : 'Não adotou',
+    'Playlist': record.playlist ?? '—',
+    'Períodos': record.scheduleCount,
+    'Último Início': record.lastStartDate ? formatDate(record.lastStartDate) : '—',
+    'Telefone': record.client.phone?.trim() || '',
+    'E-mail': record.client.email?.trim() || '',
+    'Contato': record.client.contact?.trim() || '',
+    'Cadastrado em': record.client.createdAt ? formatDate(record.client.createdAt) : '—',
+  }));
+
+const buildAdoptionSummaryData = (records: AdoptionRecord[], detailCount: number) => {
+  const total = records.length;
+  const adopted = records.filter(record => record.adopted).length;
+  const mesclada = records.filter(record => record.playlist === 'Mesclada').length;
+  const natal = records.filter(record => record.playlist === '100% Natal').length;
+  const adoptionRate = total > 0 ? Math.round((adopted / total) * 100) : 0;
+
+  return [
+    { 'Indicador': 'Total de clientes cadastrados', 'Valor': total },
+    { 'Indicador': 'Clientes que adotaram', 'Valor': adopted },
+    { 'Indicador': 'Clientes que não adotaram', 'Valor': total - adopted },
+    { 'Indicador': 'Taxa de adesão', 'Valor': `${adoptionRate}%` },
+    { 'Indicador': 'Playlist Mesclada', 'Valor': mesclada },
+    { 'Indicador': 'Playlist 100% Natal', 'Valor': natal },
+    { 'Indicador': 'Clientes na aba de detalhe', 'Valor': detailCount },
+    { 'Indicador': 'Base do cálculo', 'Valor': 'Todos os clientes cadastrados' },
+    { 'Indicador': 'Regra de classificação', 'Valor': ADOPTION_RULE_DESCRIPTION },
+  ];
+};
+
+const appendSheet = (
+  workbook: ReturnType<typeof XLSX.utils.book_new>,
+  name: string,
+  data: object[],
+  widths?: { wch: number }[],
+) => {
+  const worksheet = XLSX.utils.json_to_sheet(data);
+  if (widths) worksheet['!cols'] = widths;
+  XLSX.utils.book_append_sheet(workbook, worksheet, name);
+};
+
+const downloadCsv = (data: object[], fileName: string) => {
+  const worksheet = XLSX.utils.json_to_sheet(data);
+  const csv = XLSX.utils.sheet_to_csv(worksheet);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  link.setAttribute('href', url);
+  link.setAttribute('download', fileName);
+  link.style.visibility = 'hidden';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
 export const ReportGenerator = () => {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [reportType, setReportType] = useState<ReportType>('schedules');
+  const [adoptionFilter, setAdoptionFilter] = useState<AdoptionFilter>('all');
   const { toast } = useToast();
 
   const [reportOptions, setReportOptions] = useState<ReportOptions>({
@@ -99,32 +252,50 @@ export const ReportGenerator = () => {
     sortBy: 'client'
   });
 
-  const fetchSchedules = async () => {
-    try {
-      setLoading(true);
-      const schedulesCollection = collection(db, "schedules");
-      const scheduleSnapshot = await getDocs(schedulesCollection);
-      const schedulesList: Schedule[] = scheduleSnapshot.docs.map(doc => 
-        ({ id: doc.id, ...doc.data() } as Schedule)
-      );
-      setSchedules(schedulesList);
-    } catch (err) {
-      console.error("Erro ao buscar agendamentos:", err);
-      toast({ 
-        title: "Erro", 
-        description: "Não foi possível carregar os dados.", 
-        variant: "destructive" 
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    if (isOpen) {
-      fetchSchedules();
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+
+    let cancelled = false;
+
+    const fetchReportData = async () => {
+      try {
+        setLoading(true);
+        const [scheduleSnapshot, clientSnapshot] = await Promise.all([
+          getDocs(collection(db, "schedules")),
+          getDocs(collection(db, "clients")),
+        ]);
+
+        const schedulesList: Schedule[] = scheduleSnapshot.docs.map(doc =>
+          ({ id: doc.id, ...doc.data() } as Schedule)
+        );
+        const clientsList: Client[] = clientSnapshot.docs.map(doc =>
+          ({ id: doc.id, ...doc.data() } as Client)
+        );
+
+        if (!cancelled) {
+          setSchedules(schedulesList);
+          setClients(clientsList);
+        }
+      } catch (err) {
+        console.error("Erro ao buscar agendamentos:", err);
+        if (!cancelled) {
+          toast({
+            title: "Erro",
+            description: "Não foi possível carregar os dados.",
+            variant: "destructive"
+          });
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchReportData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, toast]);
 
   const filterSchedules = (schedules: Schedule[]): Schedule[] => {
     return schedules.filter(schedule => {
@@ -170,73 +341,132 @@ export const ReportGenerator = () => {
     });
   };
 
+  const adoptionRecords = useMemo<AdoptionRecord[]>(() => {
+    const normalizeKey = (value?: string) => (value ?? '').trim().toLowerCase();
+
+    const qualifyingSchedules = schedules.filter(schedule => {
+      const broadcast = schedule.broadcast?.trim();
+      return (broadcast === 'Mesclada' || broadcast === '100% Natal') && schedule.status !== 'cancelled';
+    });
+
+    const latestByClient = new Map<string, Schedule>();
+    qualifyingSchedules.forEach(schedule => {
+      const clientKey = normalizeKey(schedule.client || schedule.clientName);
+      if (!clientKey) return;
+
+      const current = latestByClient.get(clientKey);
+      if (!current || getScheduleReferenceTime(schedule) > getScheduleReferenceTime(current)) {
+        latestByClient.set(clientKey, schedule);
+      }
+    });
+
+    return clients.map(client => {
+      const latestPlaylist =
+        latestByClient.get(normalizeKey(client.id)) ??
+        latestByClient.get(normalizeKey(client.name));
+
+      const clientSchedules = qualifyingSchedules.filter(schedule => {
+        if (schedule.client) return schedule.client === client.id;
+        return normalizeKey(schedule.clientName) === normalizeKey(client.name);
+      });
+
+      const lastStartDate = clientSchedules.reduce<Date | null>((latestDate, schedule) => {
+        const startDate = parseDate(schedule.startDate);
+        if (!startDate) return latestDate;
+        if (!latestDate || startDate.getTime() > latestDate.getTime()) return startDate;
+        return latestDate;
+      }, null);
+
+      const playlist: AdoptionRecord['playlist'] = latestPlaylist
+        ? (latestPlaylist.broadcast?.trim() === '100% Natal' ? '100% Natal' : 'Mesclada')
+        : null;
+
+      return {
+        client,
+        adopted: !!playlist,
+        playlist,
+        scheduleCount: clientSchedules.length,
+        lastStartDate,
+      };
+    });
+  }, [clients, schedules]);
+
+  const filteredAdoptionRecords = useMemo(
+    () => adoptionRecords.filter(record => {
+      if (adoptionFilter === 'adopted') return record.adopted;
+      if (adoptionFilter === 'not-adopted') return !record.adopted;
+      return true;
+    }),
+    [adoptionRecords, adoptionFilter],
+  );
+
+  const sortedFilteredSchedules = sortSchedules(filterSchedules(schedules));
+  const adoptionRecordsForExport = reportType === 'adoption' ? filteredAdoptionRecords : adoptionRecords;
+  const filteredCount = reportType === 'adoption'
+    ? filteredAdoptionRecords.length
+    : reportType === 'complete'
+      ? adoptionRecords.length + sortedFilteredSchedules.length
+      : sortedFilteredSchedules.length;
+  const availableDescription = reportType === 'adoption'
+    ? `${clients.length} clientes encontrados`
+    : reportType === 'complete'
+      ? `${clients.length} clientes e ${schedules.length} agendamentos`
+      : `${schedules.length} agendamentos encontrados`;
+
   const generateReport = () => {
+    if (reportType === 'complete' && reportOptions.format === 'csv') {
+      toast({
+        title: "Formato incompatível",
+        description: "O relatório completo está disponível apenas em Excel (.xlsx).",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setExporting(true);
-    
+
     try {
-      const filteredSchedules = filterSchedules(schedules);
-      const sortedSchedules = sortSchedules(filteredSchedules);
-
-      // Preparar dados para exportação
-      const reportData = sortedSchedules.map((schedule, index) => ({
-        'Nº': index + 1,
-        'Cliente': schedule.clientName,
-        'Período': schedule.period,
-        'Estilo Musical': schedule.musicStyle,
-        'Data Início': formatDate(schedule.startDate),
-        'Data Término': formatDate(schedule.endDate),
-        'Status': getStatusText(getDynamicStatus(schedule)),
-        'Transmissão': schedule.broadcast,
-        'Tipos de Playlist': schedule.playlistTypes.join(', '),
-        'Observação': schedule.observation?.trim() || '',
-        'Criado em': schedule.createdAt ? formatDate(schedule.createdAt) : 'N/A'
-      }));
-
-      const fileName = `relatorio-agendamentos-${new Date().toISOString().split('T')[0]}`;
+      const scheduleReportData = buildScheduleReportData(sortedFilteredSchedules);
+      const adoptionReportData = buildAdoptionReportData(adoptionRecordsForExport);
+      const summaryData = buildAdoptionSummaryData(adoptionRecords, adoptionReportData.length);
+      const datePart = new Date().toISOString().split('T')[0];
+      let exportedCount = 0;
 
       if (reportOptions.format === 'xlsx') {
-        // Criar workbook Excel
-        const ws = XLSX.utils.json_to_sheet(reportData);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Agendamentos");
+        const workbook = XLSX.utils.book_new();
+        let fileName = `relatorio-${datePart}.xlsx`;
 
-        // Ajustar largura das colunas
-        const colWidths = [
-          { wch: 5 },   // Nº
-          { wch: 25 },  // Cliente
-          { wch: 20 },  // Período
-          { wch: 15 },  // Estilo Musical
-          { wch: 12 },  // Data Início
-          { wch: 12 },  // Data Término
-          { wch: 15 },  // Status
-          { wch: 15 },  // Transmissão
-          { wch: 30 },  // Tipos de Playlist
-          { wch: 40 },  // Observação
-          { wch: 15 }   // Criado em
-        ];
-        ws['!cols'] = colWidths;
+        if (reportType === 'schedules') {
+          appendSheet(workbook, 'Agendamentos', scheduleReportData, SCHEDULE_COLUMN_WIDTHS);
+          fileName = `relatorio-agendamentos-${datePart}.xlsx`;
+          exportedCount = scheduleReportData.length;
+        } else if (reportType === 'adoption') {
+          appendSheet(workbook, 'Resumo', summaryData, SUMMARY_COLUMN_WIDTHS);
+          appendSheet(workbook, 'Adesão por Cliente', adoptionReportData, ADOPTION_COLUMN_WIDTHS);
+          fileName = `relatorio-adesao-clientes-${datePart}.xlsx`;
+          exportedCount = adoptionReportData.length;
+        } else {
+          appendSheet(workbook, 'Resumo', summaryData, SUMMARY_COLUMN_WIDTHS);
+          appendSheet(workbook, 'Adesão por Cliente', adoptionReportData, ADOPTION_COLUMN_WIDTHS);
+          appendSheet(workbook, 'Agendamentos', scheduleReportData, SCHEDULE_COLUMN_WIDTHS);
+          fileName = `relatorio-completo-${datePart}.xlsx`;
+          exportedCount = adoptionReportData.length + scheduleReportData.length;
+        }
 
-        // Salvar arquivo
-        XLSX.writeFile(wb, `${fileName}.xlsx`);
+        XLSX.writeFile(workbook, fileName);
       } else {
-        // Gerar CSV
-        const ws = XLSX.utils.json_to_sheet(reportData);
-        const csv = XLSX.utils.sheet_to_csv(ws);
-        
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', `${fileName}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        const csvData = reportType === 'adoption' ? adoptionReportData : scheduleReportData;
+        const fileName = reportType === 'adoption'
+          ? `relatorio-adesao-clientes-${datePart}.csv`
+          : `relatorio-agendamentos-${datePart}.csv`;
+
+        downloadCsv(csvData, fileName);
+        exportedCount = csvData.length;
       }
 
       toast({
         title: "Relatório gerado com sucesso!",
-        description: `${reportData.length} agendamento(s) exportado(s) em formato ${reportOptions.format.toUpperCase()}.`,
+        description: `${exportedCount} registro(s) exportado(s) em formato ${reportOptions.format.toUpperCase()}.`,
       });
 
       setIsOpen(false);
@@ -253,7 +483,12 @@ export const ReportGenerator = () => {
     }
   };
 
-  const filteredCount = schedules.length > 0 ? filterSchedules(schedules).length : 0;
+  const handleReportTypeChange = (value: ReportType) => {
+    setReportType(value);
+    if (value === 'complete') {
+      setReportOptions(prev => ({ ...prev, format: 'xlsx' }));
+    }
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -267,10 +502,10 @@ export const ReportGenerator = () => {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5" />
-            Gerar Relatório de Agendamentos
+            Gerar Relatório
           </DialogTitle>
           <DialogDescription>
-            Configure as opções do relatório e exporte os dados dos agendamentos.
+            Escolha o tipo de relatório, configure os filtros e exporte os dados.
           </DialogDescription>
         </DialogHeader>
 
@@ -280,7 +515,7 @@ export const ReportGenerator = () => {
             <div className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-green-600" />
               <span className="font-medium">
-                {loading ? "Carregando..." : `${schedules.length} agendamentos encontrados`}
+                {loading ? "Carregando..." : availableDescription}
               </span>
             </div>
             <Badge variant="secondary">
@@ -288,7 +523,27 @@ export const ReportGenerator = () => {
             </Badge>
           </div>
 
+          {/* Tipo de relatório */}
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Tipo de relatório</label>
+            <Select
+              value={reportType}
+              onValueChange={(value) => handleReportTypeChange(value as ReportType)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="schedules">Agendamentos</SelectItem>
+                <SelectItem value="adoption">Adesão de Clientes</SelectItem>
+                <SelectItem value="complete">Completo (3 abas)</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{REPORT_TYPE_DESCRIPTIONS[reportType]}</p>
+          </div>
+
           {/* Filtros de Status */}
+          {reportType !== 'adoption' ? (
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
@@ -359,45 +614,81 @@ export const ReportGenerator = () => {
               )}
             </CardContent>
           </Card>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Filter className="w-4 h-4" />
+                  Filtrar por Adesão
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Select
+                  value={adoptionFilter}
+                  onValueChange={(value) => setAdoptionFilter(value as AdoptionFilter)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os clientes</SelectItem>
+                    <SelectItem value="adopted">Somente adotantes</SelectItem>
+                    <SelectItem value="not-adopted">Somente não adotantes</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  A adesão é calculada automaticamente: clientes sem agendamento com playlist Mesclada ou 100% Natal são considerados não adotantes.
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Opções de Exportação */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className={`grid gap-4 ${reportType === 'adoption' ? 'grid-cols-1' : 'grid-cols-2'}`}>
             <div className="space-y-2">
               <label className="text-sm font-medium">Formato</label>
               <Select 
                 value={reportOptions.format} 
-                onValueChange={(value) => 
-                  setReportOptions(prev => ({ ...prev, format: value as 'xlsx' | 'csv' }))
-                }
+                onValueChange={(value) => {
+                  if (reportType === 'complete' && value === 'csv') return;
+                  setReportOptions(prev => ({ ...prev, format: value as 'xlsx' | 'csv' }));
+                }}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="xlsx">Excel (.xlsx)</SelectItem>
-                  <SelectItem value="csv">CSV (.csv)</SelectItem>
+                  <SelectItem value="csv" disabled={reportType === 'complete'}>CSV (.csv)</SelectItem>
                 </SelectContent>
               </Select>
+              {reportType === 'complete' && (
+                <p className="text-xs text-muted-foreground">
+                  O relatório completo está disponível apenas em Excel.
+                </p>
+              )}
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Ordenar por</label>
-              <Select 
-                value={reportOptions.sortBy} 
-                onValueChange={(value) => 
-                  setReportOptions(prev => ({ ...prev, sortBy: value as 'client' | 'startDate' | 'status' }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="client">Nome do Cliente</SelectItem>
-                  <SelectItem value="startDate">Data de Início</SelectItem>
-                  <SelectItem value="status">Status</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {reportType !== 'adoption' && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Ordenar agendamentos por</label>
+                <Select
+                  value={reportOptions.sortBy}
+                  onValueChange={(value) =>
+                    setReportOptions(prev => ({ ...prev, sortBy: value as 'client' | 'startDate' | 'status' }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="client">Nome do Cliente</SelectItem>
+                    <SelectItem value="startDate">Data de Início</SelectItem>
+                    <SelectItem value="status">Status</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           {/* Botões */}
