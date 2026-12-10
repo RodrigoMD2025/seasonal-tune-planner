@@ -154,6 +154,7 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
     schedules.forEach(schedule => {
       const broadcast = schedule.broadcast?.trim();
       if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+      if (schedule.status === 'cancelled') return;
 
       const clientKey = schedule.client || schedule.clientName || schedule.id;
       const current = latestByClient.get(clientKey);
