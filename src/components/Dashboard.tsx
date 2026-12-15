@@ -1,7 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Users, Plus, FileSpreadsheet, Loader2, AlertTriangle, ArrowRight, PieChart as PieChartIcon, LogOut, RefreshCw, PlayCircle, Settings, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, Users, Plus, FileSpreadsheet, Loader2, AlertTriangle, ArrowRight, UserCheck, LogOut, RefreshCw, PlayCircle, Settings, ChevronLeft, ChevronRight } from "lucide-react";
 import { ScheduleList } from "./ScheduleList";
 import { ClientList } from "./ClientList";
 import { PlaylistAdoptionCard, type PlaylistFilter } from "./PlaylistAdoptionCard";
@@ -18,7 +18,7 @@ import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, type TooltipProps } from 'recharts';
 import { getStartOfWeek, getEndOfWeek, isDateInCurrentWeek, formatDate } from '@/lib/date-utils';
-import { parse, isWithinInterval, endOfDay, isBefore, isAfter, addDays } from 'date-fns';
+import { parse, isWithinInterval, endOfDay, isAfter, addDays } from 'date-fns';
 
 interface Schedule {
   id: string;
@@ -53,6 +53,12 @@ interface DashboardStat {
   icon: React.ElementType;
   chartData?: { name: string; value: number; }[];
   barChartData?: BarChartDataPoint[];
+  progress?: {
+    percentage: number;
+    served: number;
+    total: number;
+    pending: number;
+  };
   // Novas propriedades para a alternância de gráficos
   altTitle?: string;
   altValue?: string;
@@ -63,7 +69,6 @@ interface DashboardStat {
 
 type WeeklyChartType = 'expiring' | 'broadcasting';
 
-const PIE_COLORS_VEICULACAO = ['#34d399', '#fde047']; // Verde e Amarelo
 const PIE_COLORS_AGENDADOS = ['#818cf8', '#e5e7eb']; // Roxo e Cinza
 const DAYS_OF_WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const PERIOD_COLLATOR = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
@@ -260,7 +265,7 @@ const Dashboard = () => {
     { title: "Validade Próxima (Semana)", value: "0", description: "Carregando...", icon: AlertTriangle },
     { title: "Clientes Agendados", value: "0", description: "Carregando...", icon: Users, chartData: [] },
     { title: "Novo(s) Agendamento(s) esta Semana", value: "0", description: "De Domingo a Sábado", icon: Calendar },
-    { title: "Veiculação Natalinas", value: "", description: "Carregando...", icon: PieChartIcon, chartData: [] },
+    { title: "Clientes Atendidos", value: "0%", description: "Carregando...", icon: UserCheck },
   ];
 
   const [dashboardStats, setDashboardStats] = useState<DashboardStat[]>(initialStats);
@@ -287,20 +292,31 @@ const Dashboard = () => {
 
         const today = new Date();
 
-        const activeClients = new Set<string>();
+        const todayEnd = endOfDay(today);
+
+        // Clientes atendidos: já possuem pelo menos um período iniciado.
+        const clientIdsByName = new Map<string, string>();
+        clientNameMap.forEach((name, id) => {
+          const normalizedName = name.trim().toLowerCase();
+          if (normalizedName) clientIdsByName.set(normalizedName, id);
+        });
+
+        const servedClientIds = new Set<string>();
         allSchedules.forEach(s => {
+          if (s.status === 'cancelled' || s.status === 'draft') return;
+
           const startDate = parseDate(s.startDate);
-          const endDate = parseDate(s.endDate);
-          if (startDate && endDate) {
-            // Verifica se estamos dentro do período (incluindo o último dia até 23:59h)
-            const endOfLastDay = endOfDay(endDate);
-            const isActive = !isBefore(today, startDate) && !isAfter(today, endOfLastDay);
-            if (isActive) {
-              activeClients.add(s.client);
-            }
+          if (!startDate || isAfter(startDate, todayEnd)) return;
+
+          const clientId =
+            s.client ||
+            clientIdsByName.get((s.clientName ?? '').trim().toLowerCase());
+
+          if (clientId && clientNameMap.has(clientId)) {
+            servedClientIds.add(clientId);
           }
         });
-        const activeClientsCount = activeClients.size;
+        const servedClientsCount = servedClientIds.size;
 
         const clientsWithAnySchedule = new Set(allSchedules.map(s => s.client));
         const scheduledClientsCount = clientsWithAnySchedule.size;
@@ -332,8 +348,26 @@ const Dashboard = () => {
               return { ...stat, value: scheduledClientsCount.toString(), description: `De ${clientsCount} clientes totais`, chartData: [{ name: 'Agendados', value: scheduledClientsCount }, { name: 'Não Agendados', value: clientsCount - scheduledClientsCount }] };
             case "Novo(s) Agendamento(s) esta Semana":
               return { ...stat, value: newSchedulesThisWeek.length.toString(), description: `De Domingo a Sábado (${weekRange})`, barChartData: newSchedulesPerDayOfWeek };
-            case "Veiculação Natalinas":
-              return { ...stat, value: `${((activeClientsCount / clientsCount) * 100 || 0).toFixed(0)}%`, description: `${activeClientsCount} cliente(s) em veiculação hoje`, chartData: [{ name: 'Veiculados', value: activeClientsCount }, { name: 'Não Veiculados', value: clientsCount - activeClientsCount }] };
+            case "Clientes Atendidos": {
+              const servedPercentage = clientsCount > 0
+                ? (servedClientsCount >= clientsCount
+                  ? 100
+                  : Math.min(99, Math.round((servedClientsCount / clientsCount) * 100)))
+                : 0;
+              const pendingClientsCount = Math.max(clientsCount - servedClientsCount, 0);
+
+              return {
+                ...stat,
+                value: `${servedPercentage}%`,
+                description: `${servedClientsCount} de ${clientsCount} ${clientsCount === 1 ? 'cliente' : 'clientes'} com período iniciado`,
+                progress: {
+                  percentage: servedPercentage,
+                  served: servedClientsCount,
+                  total: clientsCount,
+                  pending: pendingClientsCount,
+                },
+              };
+            }
             default: return stat;
           }
         }));
@@ -632,19 +666,28 @@ const Dashboard = () => {
                       </div>
                     )}
 
-                    {displayStat.title === "Veiculação Natalinas" && displayStat.chartData && (
-                      <div className="h-[120px] w-full mt-2">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie data={displayStat.chartData} cx="50%" cy="50%" innerRadius={38} outerRadius={58} fill="#8884d8" paddingAngle={5} dataKey="value">
-                              {displayStat.chartData.map((entry, index) => (<Cell key={`cell-${index}`} fill={PIE_COLORS_VEICULACAO[index % PIE_COLORS_VEICULACAO.length]} />))}
-                            </Pie>
-                            <Tooltip formatter={(value) => `${value} ${Number(value) === 1 ? 'cliente' : 'clientes'}`} />
-                          </PieChart>
-                        </ResponsiveContainer>
-                        <div className="flex justify-center gap-4 text-xs mt-2">
-                          <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: PIE_COLORS_VEICULACAO[0] }} /><span>Veiculados</span></div>
-                          <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: PIE_COLORS_VEICULACAO[1] }} /><span>Não Veiculados</span></div>
+                    {displayStat.title === "Clientes Atendidos" && displayStat.progress && (
+                      <div className="mt-4 space-y-2">
+                        <div
+                          className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={displayStat.progress.percentage}
+                          aria-label={`${displayStat.progress.served} de ${displayStat.progress.total} clientes atendidos`}
+                        >
+                          <div
+                            className="h-full rounded-full bg-green-500 transition-all duration-500"
+                            style={{ width: `${displayStat.progress.percentage}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-green-700 dark:text-green-400">
+                            {displayStat.progress.served} atendidos
+                          </span>
+                          <span className="text-muted-foreground">
+                            {displayStat.progress.pending} pendentes
+                          </span>
                         </div>
                       </div>
                     )}
