@@ -265,7 +265,7 @@ const Dashboard = () => {
     { title: "Validade Próxima (Semana)", value: "0", description: "Carregando...", icon: AlertTriangle },
     { title: "Clientes Agendados", value: "0", description: "Carregando...", icon: Users, chartData: [] },
     { title: "Novo(s) Agendamento(s) esta Semana", value: "0", description: "De Domingo a Sábado", icon: Calendar },
-    { title: "Clientes Atendidos", value: "0%", description: "Carregando...", icon: UserCheck },
+    { title: "Progresso da Veiculação", value: "0%", description: "Carregando...", icon: UserCheck },
   ];
 
   const [dashboardStats, setDashboardStats] = useState<DashboardStat[]>(initialStats);
@@ -294,25 +294,64 @@ const Dashboard = () => {
 
         const todayEnd = endOfDay(today);
 
-        // Clientes atendidos: já possuem pelo menos um período iniciado.
+        const normalizeKey = (value?: string) => (value ?? '').trim().toLowerCase();
+        const getScheduleReferenceTime = (schedule: Schedule) => {
+          const createdAt = schedule.createdAt ? parseDate(schedule.createdAt) : null;
+          if (createdAt) return createdAt.getTime();
+          const startDate = parseDate(schedule.startDate);
+          return startDate ? startDate.getTime() : 0;
+        };
+
         const clientIdsByName = new Map<string, string>();
         clientNameMap.forEach((name, id) => {
-          const normalizedName = name.trim().toLowerCase();
+          const normalizedName = normalizeKey(name);
           if (normalizedName) clientIdsByName.set(normalizedName, id);
         });
 
+        // Base do indicador: clientes que aderiram ao Natal (Mesclada ou 100% Natal).
+        const latestAdoptionByClient = new Map<string, Schedule>();
+        allSchedules.forEach(s => {
+          const broadcast = s.broadcast?.trim();
+          if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+          if (s.status === 'cancelled') return;
+
+          const clientKey = normalizeKey(s.client || s.clientName || s.id);
+          if (!clientKey) return;
+
+          const current = latestAdoptionByClient.get(clientKey);
+          if (!current || getScheduleReferenceTime(s) > getScheduleReferenceTime(current)) {
+            latestAdoptionByClient.set(clientKey, s);
+          }
+        });
+
+        const adopterClientIds = new Set<string>();
+        if (clientNameMap.size > 0) {
+          clientNameMap.forEach((name, id) => {
+            const schedule =
+              latestAdoptionByClient.get(normalizeKey(id)) ??
+              latestAdoptionByClient.get(normalizeKey(name));
+            if (schedule) adopterClientIds.add(id);
+          });
+        } else {
+          latestAdoptionByClient.forEach((_, clientKey) => adopterClientIds.add(clientKey));
+        }
+        const adopterClientsCount = adopterClientIds.size;
+
+        // Já veiculados: clientes aderentes com pelo menos um período iniciado.
         const servedClientIds = new Set<string>();
         allSchedules.forEach(s => {
           if (s.status === 'cancelled' || s.status === 'draft') return;
+          const broadcast = s.broadcast?.trim();
+          if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
 
           const startDate = parseDate(s.startDate);
           if (!startDate || isAfter(startDate, todayEnd)) return;
 
-          const clientId =
-            s.client ||
-            clientIdsByName.get((s.clientName ?? '').trim().toLowerCase());
+          const clientId = clientNameMap.size > 0
+            ? (s.client || clientIdsByName.get(normalizeKey(s.clientName)))
+            : normalizeKey(s.client || s.clientName || s.id);
 
-          if (clientId && clientNameMap.has(clientId)) {
+          if (clientId && adopterClientIds.has(clientId)) {
             servedClientIds.add(clientId);
           }
         });
@@ -348,22 +387,24 @@ const Dashboard = () => {
               return { ...stat, value: scheduledClientsCount.toString(), description: `De ${clientsCount} clientes totais`, chartData: [{ name: 'Agendados', value: scheduledClientsCount }, { name: 'Não Agendados', value: clientsCount - scheduledClientsCount }] };
             case "Novo(s) Agendamento(s) esta Semana":
               return { ...stat, value: newSchedulesThisWeek.length.toString(), description: `De Domingo a Sábado (${weekRange})`, barChartData: newSchedulesPerDayOfWeek };
-            case "Clientes Atendidos": {
-              const servedPercentage = clientsCount > 0
-                ? (servedClientsCount >= clientsCount
+            case "Progresso da Veiculação": {
+              const servedPercentage = adopterClientsCount > 0
+                ? (servedClientsCount >= adopterClientsCount
                   ? 100
-                  : Math.min(99, Math.round((servedClientsCount / clientsCount) * 100)))
+                  : Math.min(99, Math.round((servedClientsCount / adopterClientsCount) * 100)))
                 : 0;
-              const pendingClientsCount = Math.max(clientsCount - servedClientsCount, 0);
+              const pendingClientsCount = Math.max(adopterClientsCount - servedClientsCount, 0);
 
               return {
                 ...stat,
                 value: `${servedPercentage}%`,
-                description: `${servedClientsCount} de ${clientsCount} ${clientsCount === 1 ? 'cliente' : 'clientes'} com período iniciado`,
+                description: adopterClientsCount > 0
+                  ? `${servedClientsCount} de ${adopterClientsCount} ${adopterClientsCount === 1 ? 'cliente aderente' : 'clientes aderentes'} com veiculação iniciada`
+                  : 'Nenhum cliente aderente ao Natal',
                 progress: {
                   percentage: servedPercentage,
                   served: servedClientsCount,
-                  total: clientsCount,
+                  total: adopterClientsCount,
                   pending: pendingClientsCount,
                 },
               };
@@ -666,7 +707,7 @@ const Dashboard = () => {
                       </div>
                     )}
 
-                    {displayStat.title === "Clientes Atendidos" && displayStat.progress && (
+                    {displayStat.title === "Progresso da Veiculação" && displayStat.progress && (
                       <div className="mt-4 space-y-2">
                         <div
                           className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
@@ -674,7 +715,7 @@ const Dashboard = () => {
                           aria-valuemin={0}
                           aria-valuemax={100}
                           aria-valuenow={displayStat.progress.percentage}
-                          aria-label={`${displayStat.progress.served} de ${displayStat.progress.total} clientes atendidos`}
+                          aria-label={`${displayStat.progress.served} de ${displayStat.progress.total} clientes aderentes com veiculação iniciada`}
                         >
                           <div
                             className="h-full rounded-full bg-green-500 transition-all duration-500"
@@ -683,10 +724,10 @@ const Dashboard = () => {
                         </div>
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-medium text-green-700 dark:text-green-400">
-                            {displayStat.progress.served} atendidos
+                            {displayStat.progress.served} {displayStat.progress.served === 1 ? 'veiculado' : 'veiculados'}
                           </span>
                           <span className="text-muted-foreground">
-                            {displayStat.progress.pending} pendentes
+                            {displayStat.progress.pending} {displayStat.progress.pending === 1 ? 'pendente' : 'pendentes'}
                           </span>
                         </div>
                       </div>
