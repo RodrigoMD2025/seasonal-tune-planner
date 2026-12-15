@@ -751,7 +751,7 @@ const Dashboard = () => {
                             ) : null
                           ))}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                        <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
                           <span className="flex items-center gap-1.5">
                             <span className="h-2 w-2 rounded-full bg-green-600" aria-hidden="true" />
                             <span className="font-medium text-foreground">{displayStat.progress.concluded}</span> {displayStat.progress.concluded === 1 ? 'concluído' : 'concluídos'}
