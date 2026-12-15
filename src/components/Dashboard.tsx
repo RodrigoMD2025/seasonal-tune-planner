@@ -58,6 +58,8 @@ interface DashboardStat {
     served: number;
     total: number;
     pending: number;
+    concluded: number;
+    active: number;
   };
   // Novas propriedades para a alternância de gráficos
   altTitle?: string;
@@ -339,6 +341,7 @@ const Dashboard = () => {
 
         // Já veiculados: clientes aderentes com pelo menos um período iniciado.
         const servedClientIds = new Set<string>();
+        const activeClientIds = new Set<string>();
         allSchedules.forEach(s => {
           if (s.status === 'cancelled' || s.status === 'draft') return;
           const broadcast = s.broadcast?.trim();
@@ -351,11 +354,18 @@ const Dashboard = () => {
             ? (s.client || clientIdsByName.get(normalizeKey(s.clientName)))
             : normalizeKey(s.client || s.clientName || s.id);
 
-          if (clientId && adopterClientIds.has(clientId)) {
-            servedClientIds.add(clientId);
+          if (!clientId || !adopterClientIds.has(clientId)) return;
+
+          servedClientIds.add(clientId);
+
+          const endDate = parseDate(s.endDate);
+          if (endDate && !isAfter(today, endOfDay(endDate))) {
+            activeClientIds.add(clientId);
           }
         });
         const servedClientsCount = servedClientIds.size;
+        const activeClientsCount = activeClientIds.size;
+        const concludedClientsCount = Math.max(servedClientsCount - activeClientsCount, 0);
 
         const clientsWithAnySchedule = new Set(allSchedules.map(s => s.client));
         const scheduledClientsCount = clientsWithAnySchedule.size;
@@ -406,6 +416,8 @@ const Dashboard = () => {
                   served: servedClientsCount,
                   total: adopterClientsCount,
                   pending: pendingClientsCount,
+                  concluded: concludedClientsCount,
+                  active: activeClientsCount,
                 },
               };
             }
@@ -639,6 +651,17 @@ const Dashboard = () => {
               const cardBarData = displayBroadcasting ? displayStat.altBarChartData : displayStat.barChartData;
               const cardIcon = displayBroadcasting ? displayStat.altIcon : displayStat.icon;
               const barColor = displayExpiring ? '#ef4444' : '#22c55e'; // Vermelho para validade, Verde para veiculação
+              const progress = displayStat.progress;
+              const progressSegments = progress && progress.total > 0
+                ? [
+                  { key: 'concluded', label: 'Concluídos', count: progress.concluded, color: 'bg-green-600' },
+                  { key: 'active', label: 'Em veiculação', count: progress.active, color: 'bg-green-400' },
+                  { key: 'pending', label: 'A iniciar', count: progress.pending, color: 'bg-muted-foreground/20' },
+                ].map(segment => ({
+                  ...segment,
+                  width: (segment.count / progress.total) * 100,
+                }))
+                : [];
 
               return (
                 <Card key={stat.title} className="shadow-sm border-border/50 hover:shadow-md transition-shadow flex flex-col">
@@ -708,26 +731,38 @@ const Dashboard = () => {
                     )}
 
                     {displayStat.title === "Progresso da Veiculação" && displayStat.progress && (
-                      <div className="mt-4 space-y-2">
+                      <div className="mt-4 space-y-2.5">
                         <div
-                          className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                          className="flex h-3 w-full overflow-hidden rounded-full bg-muted"
                           role="progressbar"
                           aria-valuemin={0}
                           aria-valuemax={100}
                           aria-valuenow={displayStat.progress.percentage}
                           aria-label={`${displayStat.progress.served} de ${displayStat.progress.total} clientes aderentes com veiculação iniciada`}
                         >
-                          <div
-                            className="h-full rounded-full bg-green-500 transition-all duration-500"
-                            style={{ width: `${displayStat.progress.percentage}%` }}
-                          />
+                          {progressSegments.map(segment => (
+                            segment.count > 0 ? (
+                              <div
+                                key={segment.key}
+                                className={`h-full shrink-0 transition-all duration-500 ${segment.color}`}
+                                style={{ width: `${segment.width}%` }}
+                                title={`${segment.label}: ${segment.count}`}
+                              />
+                            ) : null
+                          ))}
                         </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-green-700 dark:text-green-400">
-                            {displayStat.progress.served} {displayStat.progress.served === 1 ? 'veiculado' : 'veiculados'}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-green-600" aria-hidden="true" />
+                            <span className="font-medium text-foreground">{displayStat.progress.concluded}</span> {displayStat.progress.concluded === 1 ? 'concluído' : 'concluídos'}
                           </span>
-                          <span className="text-muted-foreground">
-                            {displayStat.progress.pending} {displayStat.progress.pending === 1 ? 'pendente' : 'pendentes'}
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-green-400" aria-hidden="true" />
+                            <span className="font-medium text-foreground">{displayStat.progress.active}</span> em veiculação
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-muted-foreground/30" aria-hidden="true" />
+                            <span className="font-medium text-foreground">{displayStat.progress.pending}</span> a iniciar
                           </span>
                         </div>
                       </div>
