@@ -38,6 +38,7 @@ interface BarChartClient {
   name: string;
   treated?: boolean;
   period?: string;
+  broadcast?: string;
 }
 
 interface BarChartDataPoint {
@@ -140,22 +141,32 @@ type DisplayClient = {
   name: string;
   count: number;
   periods: string[];
+  playlists: string[];
   treatedCount: number;
+};
+
+const getPlaylistBadgeClass = (playlist: string) => {
+  if (playlist === '100% Natal') return 'border-transparent bg-christmas-red text-christmas-white hover:bg-christmas-red';
+  if (playlist === 'Mesclada') return 'border-transparent bg-indigo-600 text-white hover:bg-indigo-600';
+  return 'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80';
 };
 
 const groupClientsByName = (clients: BarChartClient[]): DisplayClient[] =>
   Array.from(
     clients.reduce((map, client) => {
+      const playlist = client.broadcast?.trim();
       const existing = map.get(client.name);
       if (existing) {
         existing.count += 1;
         if (client.period) existing.periods.push(client.period);
+        if (playlist && !existing.playlists.includes(playlist)) existing.playlists.push(playlist);
         if (client.treated) existing.treatedCount += 1;
       } else {
         map.set(client.name, {
           name: client.name,
           count: 1,
           periods: client.period ? [client.period] : [],
+          playlists: playlist ? [playlist] : [],
           treatedCount: client.treated ? 1 : 0,
         });
       }
@@ -221,6 +232,11 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
                       )}
                     </p>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {client.playlists.map(playlist => (
+                        <Badge key={playlist} className={getPlaylistBadgeClass(playlist)}>
+                          {playlist}
+                        </Badge>
+                      ))}
                       {client.count > 1 && (
                         <Badge variant="secondary">{client.count} períodos</Badge>
                       )}
@@ -387,7 +403,11 @@ const Dashboard = () => {
           if (createdAtDate) {
             const dayIndex = createdAtDate.getDay();
             newSchedulesPerDayOfWeek[dayIndex].count++;
-            newSchedulesPerDayOfWeek[dayIndex].clients.push({ name: getClientName(schedule), period: schedule.period });
+            newSchedulesPerDayOfWeek[dayIndex].clients.push({
+              name: getClientName(schedule),
+              period: schedule.period,
+              broadcast: schedule.broadcast?.trim(),
+            });
           }
         });
 
@@ -460,7 +480,11 @@ const Dashboard = () => {
       if (endDate) {
         const dayIndex = endDate.getDay();
         expirationsPerDayOfWeek[dayIndex].count++;
-        expirationsPerDayOfWeek[dayIndex].clients.push({ name: getClientName(schedule), period: schedule.period });
+        expirationsPerDayOfWeek[dayIndex].clients.push({
+          name: getClientName(schedule),
+          period: schedule.period,
+          broadcast: schedule.broadcast?.trim(),
+        });
       }
     });
 
@@ -488,6 +512,7 @@ const Dashboard = () => {
         broadcastsPerDayOfWeek[dayIndex].clients.push({
           name: getClientName(schedule),
           period: schedule.period,
+          broadcast: schedule.broadcast?.trim(),
           treated: !!schedule.veiculacaoTratada,
         });
       }
