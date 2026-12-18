@@ -1,12 +1,13 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Users, Plus, FileSpreadsheet, Loader2, AlertTriangle, ArrowRight, UserCheck, LogOut, RefreshCw, PlayCircle, Settings, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, Users, Plus, FileSpreadsheet, Loader2, AlertTriangle, ArrowRight, UserCheck, LogOut, RefreshCw, PlayCircle, Settings, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { ScheduleList } from "./ScheduleList";
 import { ClientList } from "./ClientList";
 import { PlaylistAdoptionCard, type PlaylistFilter } from "./PlaylistAdoptionCard";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CreateScheduleDialog } from "./CreateScheduleDialog";
 import { ImportClientsDialog } from "./ImportClientsDialog";
 import { ReportGenerator } from "./ReportGenerator";
@@ -180,6 +181,14 @@ const DAY_DIALOG_DESCRIPTIONS: Record<DayDialogMode, string> = {
   newSchedules: 'Agendamentos criados neste dia.',
 };
 
+type DayPlaylistFilter = 'all' | PlaylistFilter;
+
+const DAY_PLAYLIST_FILTER_OPTIONS: { value: DayPlaylistFilter; label: string; dotClass?: string }[] = [
+  { value: 'all', label: 'Todas' },
+  { value: 'Mesclada', label: 'Mesclada', dotClass: 'bg-indigo-600' },
+  { value: '100% Natal', label: '100% Natal', dotClass: 'bg-christmas-red' },
+];
+
 interface DayClientsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -188,10 +197,41 @@ interface DayClientsDialogProps {
 }
 
 const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogProps) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [playlistFilter, setPlaylistFilter] = useState<DayPlaylistFilter>('all');
+  const playlistFilterName = useId();
+
+  useEffect(() => {
+    if (!open) {
+      setSearchTerm('');
+      setPlaylistFilter('all');
+    }
+  }, [open]);
+
   const displayClients = groupClientsByName(data?.clients ?? []);
   const dayLabel = data?.name ?? '';
-  const pendingClients = displayClients.filter(client => client.treatedCount < client.count).length;
-  const showTreatmentStats = mode === 'broadcasting' && displayClients.length > 0;
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const hasActiveFilters = normalizedSearch !== '' || playlistFilter !== 'all';
+  const filteredClients = displayClients.filter(client => {
+    if (playlistFilter !== 'all' && !client.playlists.includes(playlistFilter)) return false;
+    if (!normalizedSearch) return true;
+
+    return (
+      client.name.toLowerCase().includes(normalizedSearch) ||
+      client.periods.some(period => period.toLowerCase().includes(normalizedSearch)) ||
+      client.playlists.some(playlist => playlist.toLowerCase().includes(normalizedSearch))
+    );
+  });
+  const filteredPendingClients = filteredClients.filter(client => client.treatedCount < client.count).length;
+  const showTreatmentStats = mode === 'broadcasting' && filteredClients.length > 0;
+  const clientCountLabel = hasActiveFilters && displayClients.length > 0
+    ? `${filteredClients.length} de ${displayClients.length} ${displayClients.length === 1 ? 'Cliente' : 'Clientes'}`
+    : `${displayClients.length} ${displayClients.length === 1 ? 'Cliente' : 'Clientes'}`;
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setPlaylistFilter('all');
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -200,12 +240,12 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
           <div className="flex flex-wrap items-center justify-between gap-3">
             <DialogTitle className="text-xl">
               {dayLabel && <>{dayLabel} • </>}
-              {displayClients.length} {displayClients.length === 1 ? 'Cliente' : 'Clientes'}
+              {clientCountLabel}
             </DialogTitle>
             {showTreatmentStats && (
-              <span className={`mr-8 inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${pendingClients > 0 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400' : 'bg-green-500/15 text-green-700 dark:text-green-400'}`}>
-                {pendingClients > 0
-                  ? `${pendingClients}/${displayClients.length} Clientes Pendentes`
+              <span className={`mr-8 inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${filteredPendingClients > 0 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400' : 'bg-green-500/15 text-green-700 dark:text-green-400'}`}>
+                {filteredPendingClients > 0
+                  ? `${filteredPendingClients}/${filteredClients.length} Clientes Pendentes`
                   : '100% • Processo Concluído'}
               </span>
             )}
@@ -215,9 +255,72 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
           </DialogDescription>
         </DialogHeader>
 
-        {displayClients.length > 0 ? (
+        {displayClients.length > 0 && (
+          <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                aria-label="Filtrar clientes ou períodos"
+                placeholder="Filtrar por cliente ou período..."
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                className="bg-background pl-9"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Playlist:</span>
+              <div role="radiogroup" aria-label="Filtrar por playlist" className="inline-flex flex-wrap gap-1 rounded-lg border border-border/60 bg-background p-1">
+                {DAY_PLAYLIST_FILTER_OPTIONS.map(option => {
+                  const isActive = playlistFilter === option.value;
+
+                  return (
+                    <label
+                      key={option.value}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-within:ring-2 focus-within:ring-ring ${
+                        isActive
+                          ? 'bg-primary text-primary-foreground shadow-sm'
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={playlistFilterName}
+                        value={option.value}
+                        checked={isActive}
+                        onChange={() => setPlaylistFilter(option.value)}
+                        className="sr-only"
+                      />
+                      {option.dotClass && <span className={`h-2 w-2 rounded-full ${option.dotClass}`} aria-hidden="true" />}
+                      {option.label}
+                    </label>
+                  );
+                })}
+              </div>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearFilters}
+                  className="h-8 gap-1 px-2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Limpar
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {displayClients.length === 0 ? (
+          <p className="text-base text-muted-foreground">Nenhum cliente encontrado para este dia.</p>
+        ) : filteredClients.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border/60 px-4 py-8 text-center">
+            <p className="text-sm text-muted-foreground">Nenhum cliente encontrado com os filtros aplicados.</p>
+          </div>
+        ) : (
           <ul className="space-y-3">
-            {displayClients.map((client, index) => {
+            {filteredClients.map((client, index) => {
               const allTreated = client.treatedCount > 0 && client.treatedCount === client.count;
               const someTreated = client.treatedCount > 0 && client.treatedCount < client.count;
               const sortedPeriods = [...client.periods].sort((a, b) => PERIOD_COLLATOR.compare(a, b));
@@ -256,8 +359,6 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
               );
             })}
           </ul>
-        ) : (
-          <p className="text-base text-muted-foreground">Nenhum cliente encontrado para este dia.</p>
         )}
       </DialogContent>
     </Dialog>
