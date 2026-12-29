@@ -7,7 +7,7 @@ import { ClientList } from "./ClientList";
 import { PlaylistAdoptionCard, type PlaylistFilter } from "./PlaylistAdoptionCard";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CreateScheduleDialog } from "./CreateScheduleDialog";
 import { ImportClientsDialog } from "./ImportClientsDialog";
 import { ReportGenerator } from "./ReportGenerator";
@@ -381,7 +381,12 @@ const Dashboard = () => {
   const [clientNamesById, setClientNamesById] = useState<Map<string, string>>(() => new Map());
   const [dayDialog, setDayDialog] = useState<{ data: BarChartDataPoint; mode: DayDialogMode } | null>(null);
   const [playlistFilter, setPlaylistFilter] = useState<PlaylistFilter | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const schedulesSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshData = useCallback(() => {
+    setDataVersion((current) => current + 1);
+  }, []);
 
   const initialStats: DashboardStat[] = [
     { title: "Validade Próxima (Semana)", value: "0", description: "Carregando...", icon: AlertTriangle },
@@ -553,7 +558,7 @@ const Dashboard = () => {
     };
 
     fetchDashboardStats();
-  }, [season]);
+  }, [season, dataVersion]);
 
   const selectedWeek = useMemo(() => {
     const start = getStartOfWeek(weekReferenceDate);
@@ -775,7 +780,7 @@ const Dashboard = () => {
               const cardValue = displayBroadcasting ? displayStat.altValue : displayStat.value;
               const cardDescription = displayBroadcasting ? displayStat.altDescription : displayStat.description;
               const cardBarData = displayBroadcasting ? displayStat.altBarChartData : displayStat.barChartData;
-              const cardIcon = displayBroadcasting ? displayStat.altIcon : displayStat.icon;
+              const CardIcon = displayBroadcasting ? displayStat.altIcon : displayStat.icon;
               const barColor = displayExpiring ? '#ef4444' : '#22c55e'; // Vermelho para validade, Verde para veiculação
               const progress = displayStat.progress;
               const progressSegments = progress && progress.total > 0
@@ -793,7 +798,7 @@ const Dashboard = () => {
                 <Card key={stat.title} className="shadow-sm border-border/50 hover:shadow-md transition-shadow flex flex-col">
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium text-muted-foreground">{cardTitle}</CardTitle>
-                    {cardIcon && <cardIcon className={`h-4 w-4 text-muted-foreground`} />}
+                    {CardIcon && <CardIcon className={`h-4 w-4 text-muted-foreground`} />}
                   </CardHeader>
                   <CardContent className="flex-grow flex flex-col justify-start">
                     <div>
@@ -956,9 +961,16 @@ const Dashboard = () => {
             <ScheduleList
               playlistFilter={playlistFilter}
               onClearPlaylistFilter={() => setPlaylistFilter(null)}
+              refreshKey={dataVersion}
+              onSchedulesChanged={refreshData}
             />
           )}
-          {activeTab === "clients" && <ClientList />}
+          {activeTab === "clients" && (
+            <ClientList
+              refreshKey={dataVersion}
+              onClientsChanged={refreshData}
+            />
+          )}
         </div>
       </main>
 
@@ -969,8 +981,16 @@ const Dashboard = () => {
         mode={dayDialog?.mode ?? 'expiring'}
       />
 
-      <CreateScheduleDialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen} />
-      <ImportClientsDialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen} />
+      <CreateScheduleDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        onScheduleCreated={refreshData}
+      />
+      <ImportClientsDialog
+        open={isImportDialogOpen}
+        onOpenChange={setIsImportDialogOpen}
+        onClientsImported={refreshData}
+      />
     </div>
   );
 };

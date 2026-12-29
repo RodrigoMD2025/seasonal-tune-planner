@@ -42,9 +42,10 @@ interface ExistingSchedule {
 interface CreateScheduleDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onScheduleCreated?: () => void;
 }
 
-export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialogProps) => {
+export const CreateScheduleDialog = ({ open, onOpenChange, onScheduleCreated }: CreateScheduleDialogProps) => {
   const { toast } = useToast();
   const { season } = useSeason();
   const [selectedClient, setSelectedClient] = useState<string>("");
@@ -146,6 +147,7 @@ export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialo
       toast({ title: "Sucesso!", description: `${creationPromises.length} novo(s) período(s) criado(s).` });
       onOpenChange(false);
       resetForm();
+      onScheduleCreated?.();
     } catch (err) {
       console.error("Erro ao criar agendamento:", err);
       toast({ title: "Erro", description: "Não foi possível criar o agendamento.", variant: "destructive" });

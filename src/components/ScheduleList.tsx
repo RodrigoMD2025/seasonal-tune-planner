@@ -32,6 +32,8 @@ interface Schedule {
 interface ScheduleListProps {
   playlistFilter?: PlaylistFilter | null;
   onClearPlaylistFilter?: () => void;
+  refreshKey?: number;
+  onSchedulesChanged?: () => void;
 }
 
 const parseDate = (date: string | Timestamp): Date | null => {
@@ -104,7 +106,12 @@ const getMusicStyleColor = (style: string) => {
   return "bg-blue-500 text-white";
 };
 
-export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: ScheduleListProps) => {
+export const ScheduleList = ({
+  playlistFilter = null,
+  onClearPlaylistFilter,
+  refreshKey = 0,
+  onSchedulesChanged,
+}: ScheduleListProps) => {
   const { season } = useSeason();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,7 +139,7 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
     } finally { setLoading(false); }
   }, [season]);
 
-  useEffect(() => { fetchSchedules(); }, [fetchSchedules]);
+  useEffect(() => { fetchSchedules(); }, [fetchSchedules, refreshKey]);
 
   const handleDeleteSchedule = async (id: string) => {
     if (!window.confirm("Tem certeza que deseja excluir este agendamento?")) return;
@@ -140,6 +147,7 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
       await deleteDoc(doc(db, season.schedulesCollection, id));
       toast({ title: "Sucesso!", description: "Agendamento excluído com sucesso." });
       fetchSchedules();
+      onSchedulesChanged?.();
     } catch (err) {
       console.error("Erro ao excluir agendamento:", err);
       toast({ title: "Erro", description: "Não foi possível excluir o agendamento.", variant: "destructive" });
@@ -302,7 +310,10 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
         open={isEditDialogOpen} 
         onOpenChange={setIsEditDialogOpen}
         scheduleToEdit={scheduleToEdit}
-        onScheduleUpdated={fetchSchedules}
+        onScheduleUpdated={() => {
+          fetchSchedules();
+          onSchedulesChanged?.();
+        }}
       />
     </div>
   );
