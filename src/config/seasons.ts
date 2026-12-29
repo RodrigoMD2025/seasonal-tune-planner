@@ -4,6 +4,17 @@ export type SeasonId = 'natal' | 'carnaval' | 'sao-joao';
 export type SeasonName = 'Natal' | 'Carnaval' | 'São João';
 export type PlaylistFilter = 'Mesclada' | `100% ${SeasonName}`;
 
+export interface SeasonLoginTheme {
+  panelClass: string;
+  glowPrimaryClass: string;
+  glowSecondaryClass: string;
+  buttonClass: string;
+  mobileIconWrapperClass: string;
+  mobileIconClass: string;
+  selectedOptionClass: string;
+  focusRingClass: string;
+}
+
 export interface SeasonConfig {
   id: SeasonId;
   name: SeasonName;
@@ -17,6 +28,7 @@ export interface SeasonConfig {
   programsLabel: string;
   systemTitle: string;
   loginHeadingLine: string;
+  loginTheme: SeasonLoginTheme;
 }
 
 export const SEASONS: Record<SeasonId, SeasonConfig> = {
@@ -33,6 +45,16 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
     programsLabel: 'programações natalinas',
     systemTitle: '🎄 Sistema de Playlists Natalinas',
     loginHeadingLine: 'de playlists natalinas',
+    loginTheme: {
+      panelClass: 'bg-gradient-to-br from-emerald-800 via-emerald-900 to-green-950',
+      glowPrimaryClass: 'bg-white/5',
+      glowSecondaryClass: 'bg-amber-300/10',
+      buttonClass: 'bg-gradient-christmas shadow-christmas focus-visible:ring-emerald-500',
+      mobileIconWrapperClass: 'from-emerald-500/20 to-emerald-500/5 ring-emerald-500/20',
+      mobileIconClass: 'text-emerald-700 dark:text-emerald-400',
+      selectedOptionClass: 'border-emerald-600 bg-emerald-500/10 ring-1 ring-emerald-600/30',
+      focusRingClass: 'focus-within:ring-emerald-600',
+    },
   },
   carnaval: {
     id: 'carnaval',
@@ -47,6 +69,16 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
     programsLabel: 'programações de Carnaval',
     systemTitle: '🎭 Sistema de Playlists de Carnaval',
     loginHeadingLine: 'de playlists de Carnaval',
+    loginTheme: {
+      panelClass: 'bg-gradient-to-br from-purple-800 via-fuchsia-900 to-indigo-950',
+      glowPrimaryClass: 'bg-amber-300/10',
+      glowSecondaryClass: 'bg-fuchsia-400/10',
+      buttonClass: 'bg-gradient-to-r from-purple-700 to-fuchsia-600 shadow-lg shadow-fuchsia-950/25 hover:brightness-110 focus-visible:ring-fuchsia-400',
+      mobileIconWrapperClass: 'from-fuchsia-500/20 to-purple-500/5 ring-fuchsia-500/20',
+      mobileIconClass: 'text-fuchsia-700 dark:text-fuchsia-400',
+      selectedOptionClass: 'border-fuchsia-600 bg-fuchsia-500/10 ring-1 ring-fuchsia-600/30',
+      focusRingClass: 'focus-within:ring-fuchsia-500',
+    },
   },
   'sao-joao': {
     id: 'sao-joao',
@@ -61,6 +93,16 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
     programsLabel: 'programações de São João',
     systemTitle: '🌽 Sistema de Playlists de São João',
     loginHeadingLine: 'de playlists de São João',
+    loginTheme: {
+      panelClass: 'bg-gradient-to-br from-red-900 via-orange-900 to-amber-950',
+      glowPrimaryClass: 'bg-amber-300/15',
+      glowSecondaryClass: 'bg-yellow-400/10',
+      buttonClass: 'bg-gradient-to-r from-red-800 to-orange-700 shadow-lg shadow-orange-950/25 hover:brightness-110 focus-visible:ring-orange-400',
+      mobileIconWrapperClass: 'from-orange-500/20 to-red-500/5 ring-orange-500/20',
+      mobileIconClass: 'text-orange-700 dark:text-orange-400',
+      selectedOptionClass: 'border-orange-600 bg-orange-500/10 ring-1 ring-orange-600/30',
+      focusRingClass: 'focus-within:ring-orange-600',
+    },
   },
 };
 

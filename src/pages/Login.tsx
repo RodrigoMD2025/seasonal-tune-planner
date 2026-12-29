@@ -96,10 +96,10 @@ export const LoginPage = () => {
   return (
     <div className="flex min-h-screen w-full bg-background">
       {/* Painel informativo da aplicação */}
-      <aside className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-emerald-800 via-emerald-900 to-green-950 p-12 lg:flex xl:w-[55%]">
+      <aside className={`relative hidden w-1/2 flex-col justify-between overflow-hidden p-12 lg:flex xl:w-[55%] ${selectedSeason.loginTheme.panelClass}`}>
         {/* Elementos decorativos de fundo */}
-        <div className="absolute -right-24 top-20 h-72 w-72 rounded-full bg-white/5 blur-3xl" aria-hidden="true" />
-        <div className="absolute -bottom-24 -left-20 h-80 w-80 rounded-full bg-amber-300/10 blur-3xl" aria-hidden="true" />
+        <div className={`absolute -right-24 top-20 h-72 w-72 rounded-full blur-3xl ${selectedSeason.loginTheme.glowPrimaryClass}`} aria-hidden="true" />
+        <div className={`absolute -bottom-24 -left-20 h-80 w-80 rounded-full blur-3xl ${selectedSeason.loginTheme.glowSecondaryClass}`} aria-hidden="true" />
         <div className="absolute right-1/3 top-1/2 h-40 w-40 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
         <span
           className="absolute -right-6 bottom-0 select-none text-[18rem] leading-none opacity-10"
@@ -163,8 +163,8 @@ export const LoginPage = () => {
         <div className="w-full max-w-sm space-y-6">
           {/* Identidade visual no mobile, onde o painel lateral não aparece */}
           <div className="flex flex-col items-center space-y-3 text-center lg:hidden">
-            <div className="rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 p-2.5 ring-1 ring-primary/10">
-              <Music className="h-7 w-7 text-primary" />
+            <div className={`rounded-xl bg-gradient-to-br p-2.5 ring-1 ${selectedSeason.loginTheme.mobileIconWrapperClass}`}>
+              <Music className={`h-7 w-7 ${selectedSeason.loginTheme.mobileIconClass}`} />
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
@@ -198,9 +198,9 @@ export const LoginPage = () => {
                   return (
                     <label
                       key={seasonOptionId}
-                      className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-center transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background ${
+                      className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-center transition-colors focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-offset-background ${option.loginTheme.focusRingClass} ${
                         isSelected
-                          ? 'border-primary bg-primary/5 text-foreground ring-1 ring-primary/20'
+                          ? `${option.loginTheme.selectedOptionClass} text-foreground`
                           : 'border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground'
                       }`}
                     >
@@ -273,7 +273,7 @@ export const LoginPage = () => {
 
             <Button
               type="submit"
-              className="w-full bg-gradient-christmas shadow-christmas"
+              className={`w-full text-white ${selectedSeason.loginTheme.buttonClass}`}
               disabled={loading}
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
