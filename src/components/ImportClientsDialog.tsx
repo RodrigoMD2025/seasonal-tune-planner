@@ -16,6 +16,7 @@ import { db } from '../config/firebase';
 interface ImportClientsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onClientsImported?: () => void;
 }
 
 interface PreviewClient {
@@ -25,7 +26,7 @@ interface PreviewClient {
   error?: string;
 }
 
-export const ImportClientsDialog = ({ open, onOpenChange }: ImportClientsDialogProps) => {
+export const ImportClientsDialog = ({ open, onOpenChange, onClientsImported }: ImportClientsDialogProps) => {
   const [file, setFile] = useState<File | null>(null);
   const [previewData, setPreviewData] = useState<PreviewClient[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -129,6 +130,7 @@ export const ImportClientsDialog = ({ open, onOpenChange }: ImportClientsDialogP
       onOpenChange(false);
       setFile(null);
       setPreviewData([]);
+      if (importedCount > 0) onClientsImported?.();
 
     } catch (outerError) {
       console.error("Erro geral na importação:", outerError);

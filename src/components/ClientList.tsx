@@ -44,6 +44,11 @@ interface Schedule {
 
 type AdoptionFilter = "all" | "adopted" | "not-adopted";
 
+interface ClientListProps {
+  refreshKey?: number;
+  onClientsChanged?: () => void;
+}
+
 const getMusicStyleColor = (style: string) => {
   // Todos os estilos musicais agora serão azuis
   return "bg-blue-500 text-white";
@@ -69,7 +74,7 @@ const getScheduleReferenceTime = (schedule: Schedule): number => {
   return toTime(schedule.createdAt) || toTime(schedule.startDate);
 };
 
-export const ClientList = () => {
+export const ClientList = ({ refreshKey = 0, onClientsChanged }: ClientListProps) => {
   const { season } = useSeason();
   const [clients, setClients] = useState<Client[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -151,7 +156,7 @@ export const ClientList = () => {
 
   useEffect(() => {
     fetchClientsAndSchedules();
-  }, [fetchClientsAndSchedules]);
+  }, [fetchClientsAndSchedules, refreshKey]);
 
   const handleDeleteClient = async (clientId: string, clientName: string) => {
     if (!window.confirm(`Tem certeza que deseja excluir o cliente "${clientName}" e todos os seus agendamentos de todas as estações?`)) {
@@ -175,6 +180,7 @@ export const ClientList = () => {
         description: `Cliente "${clientName}" e seus agendamentos de todas as estações foram excluídos com sucesso.`,
       });
       fetchClientsAndSchedules(); // Recarrega a lista após a exclusão
+      onClientsChanged?.();
     } catch (err) {
       console.error("Erro ao excluir cliente:", err);
       toast({
@@ -364,7 +370,10 @@ export const ClientList = () => {
         open={isEditDialogOpen} 
         onOpenChange={setIsEditDialogOpen}
         clientToEdit={clientToEdit}
-        onClientUpdated={fetchClientsAndSchedules}
+        onClientUpdated={() => {
+          fetchClientsAndSchedules();
+          onClientsChanged?.();
+        }}
       />
     </div>
   );
