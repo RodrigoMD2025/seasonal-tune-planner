@@ -94,7 +94,7 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="flex min-h-screen w-full bg-background">
+    <div className="flex min-h-screen w-full bg-background transition-colors duration-300">
       {/* Painel informativo da aplicação */}
       <aside className={`relative hidden w-1/2 flex-col justify-between overflow-hidden p-12 lg:flex xl:w-[55%] ${selectedSeason.loginTheme.panelClass}`}>
         {/* Elementos decorativos de fundo */}
@@ -201,7 +201,7 @@ export const LoginPage = () => {
                       className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-center transition-colors focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-offset-background ${option.loginTheme.focusRingClass} ${
                         isSelected
                           ? `${option.loginTheme.selectedOptionClass} text-foreground`
-                          : 'border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground'
                       }`}
                     >
                       <input
