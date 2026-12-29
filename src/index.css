@@ -45,6 +45,9 @@ All colors MUST be HSL.
     --christmas-gold: 35 95% 65%;
     --christmas-red: 0 84% 60%;
     --snow-white: 0 0% 98%;
+
+    /* Fundo dos inputs preenchidos pelo navegador (autofill) */
+    --input-autofill-bg: 149 80% 90%;
     
     /* Gradients */
     --gradient-christmas: linear-gradient(135deg, hsl(var(--christmas-green)), hsl(158 50% 35%));
@@ -114,6 +117,9 @@ All colors MUST be HSL.
     --christmas-red: 0 65% 47%;
     --snow-white: 0 0% 96%;
 
+    /* Fundo dos inputs preenchidos pelo navegador (autofill) */
+    --input-autofill-bg: 164 65% 10%;
+
     /* Gradients */
     --gradient-subtle: linear-gradient(180deg, hsl(159 25% 8%), hsl(159 20% 5%));
 
@@ -158,6 +164,8 @@ All colors MUST be HSL.
     --input: 285 30% 89%;
     --ring: 293 69% 49%;
 
+    --input-autofill-bg: 288 96% 91%;
+
     --gradient-christmas: linear-gradient(135deg, hsl(272 72% 47%), hsl(293 69% 49%));
     --gradient-subtle: linear-gradient(180deg, hsl(280 45% 92%), hsl(285 40% 86%));
     --shadow-christmas: 0 10px 30px -10px hsl(272 68% 42% / 0.35);
@@ -188,6 +196,8 @@ All colors MUST be HSL.
     --border: 273 18% 23%;
     --input: 273 18% 24%;
     --ring: 293 65% 58%;
+
+    --input-autofill-bg: 291 55% 17%;
 
     --gradient-christmas: linear-gradient(135deg, hsl(272 68% 44%), hsl(293 65% 47%));
     --gradient-subtle: linear-gradient(180deg, hsl(273 32% 11%), hsl(273 30% 7%));
@@ -221,6 +231,8 @@ All colors MUST be HSL.
     --input: 25 35% 87%;
     --ring: 17 88% 40%;
 
+    --input-autofill-bg: 32 98% 83%;
+
     --gradient-christmas: linear-gradient(135deg, hsl(0 70% 35%), hsl(17 88% 40%));
     --gradient-subtle: linear-gradient(180deg, hsl(30 60% 92%), hsl(28 50% 86%));
     --shadow-christmas: 0 10px 30px -10px hsl(10 74% 37% / 0.35);
@@ -252,6 +264,8 @@ All colors MUST be HSL.
     --input: 24 18% 24%;
     --ring: 24 85% 55%;
 
+    --input-autofill-bg: 16 62% 17%;
+
     --gradient-christmas: linear-gradient(135deg, hsl(0 68% 38%), hsl(17 82% 42%));
     --gradient-subtle: linear-gradient(180deg, hsl(20 32% 11%), hsl(20 30% 7%));
     --shadow-christmas: 0 10px 30px -10px hsl(12 70% 42% / 0.45);
@@ -266,6 +280,41 @@ All colors MUST be HSL.
   body {
     @apply bg-background text-foreground;
     transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  /*
+   * O navegador força um fundo amarelo/azulado em campos preenchidos
+   * automaticamente (autofill). O box-shadow interno cobre esse fundo
+   * mantendo a cor sazonal e preservando o anel de foco do Tailwind.
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px hsl(var(--input-autofill-bg)) inset,
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000) !important;
+    box-shadow: 0 0 0 1000px hsl(var(--input-autofill-bg)) inset,
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000) !important;
+    -webkit-text-fill-color: hsl(var(--foreground)) !important;
+    color: hsl(var(--foreground));
+    caret-color: hsl(var(--foreground));
+  }
+
+  input:autofill,
+  input:autofill:hover,
+  input:autofill:focus,
+  input:autofill:active {
+    box-shadow: 0 0 0 1000px hsl(var(--input-autofill-bg)) inset,
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000) !important;
+    -webkit-text-fill-color: hsl(var(--foreground)) !important;
+    color: hsl(var(--foreground));
+    caret-color: hsl(var(--foreground));
   }
 }
 
