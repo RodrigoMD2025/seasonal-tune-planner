@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { formatDate } from "@/lib/date-utils";
+import { useSeason } from '@/contexts/SeasonContext';
+import { getAdoptionPlaylist, type PlaylistFilter, type SeasonConfig } from '@/config/seasons';
 import { parse, endOfDay, isBefore, isAfter } from 'date-fns';
 import * as XLSX from 'xlsx';
 
@@ -42,7 +44,7 @@ interface Client {
 interface AdoptionRecord {
   client: Client;
   adopted: boolean;
-  playlist: 'Mesclada' | '100% Natal' | null;
+  playlist: PlaylistFilter | null;
   scheduleCount: number;
   lastStartDate: Date | null;
 }
@@ -113,7 +115,8 @@ const getStatusText = (status: string) => {
   }
 };
 
-const ADOPTION_RULE_DESCRIPTION = 'Cliente sem agendamento ativo com playlist Mesclada ou 100% Natal é considerado não adotante.';
+const getAdoptionRuleDescription = (season: SeasonConfig) =>
+  `Cliente sem agendamento não cancelado com playlist Mesclada ou ${season.fullPlaylist} é considerado não adotante.`;
 
 const REPORT_TYPE_DESCRIPTIONS: Record<ReportType, string> = {
   schedules: 'Exporta os agendamentos com status, datas, transmissão e observações.',
@@ -186,23 +189,28 @@ const buildAdoptionReportData = (records: AdoptionRecord[]) =>
     'Cadastrado em': record.client.createdAt ? formatDate(record.client.createdAt) : '—',
   }));
 
-const buildAdoptionSummaryData = (records: AdoptionRecord[], detailCount: number) => {
+const buildAdoptionSummaryData = (
+  records: AdoptionRecord[],
+  detailCount: number,
+  season: SeasonConfig,
+) => {
   const total = records.length;
   const adopted = records.filter(record => record.adopted).length;
   const mesclada = records.filter(record => record.playlist === 'Mesclada').length;
-  const natal = records.filter(record => record.playlist === '100% Natal').length;
+  const full = records.filter(record => record.playlist === season.fullPlaylist).length;
   const adoptionRate = total > 0 ? Math.round((adopted / total) * 100) : 0;
 
   return [
+    { 'Indicador': 'Período sazonal', 'Valor': season.name },
     { 'Indicador': 'Total de clientes cadastrados', 'Valor': total },
     { 'Indicador': 'Clientes que adotaram', 'Valor': adopted },
     { 'Indicador': 'Clientes que não adotaram', 'Valor': total - adopted },
     { 'Indicador': 'Taxa de adesão', 'Valor': `${adoptionRate}%` },
     { 'Indicador': 'Playlist Mesclada', 'Valor': mesclada },
-    { 'Indicador': 'Playlist 100% Natal', 'Valor': natal },
+    { 'Indicador': `Playlist ${season.fullPlaylist}`, 'Valor': full },
     { 'Indicador': 'Clientes na aba de detalhe', 'Valor': detailCount },
     { 'Indicador': 'Base do cálculo', 'Valor': 'Todos os clientes cadastrados' },
-    { 'Indicador': 'Regra de classificação', 'Valor': ADOPTION_RULE_DESCRIPTION },
+    { 'Indicador': 'Regra de classificação', 'Valor': getAdoptionRuleDescription(season) },
   ];
 };
 
@@ -233,6 +241,7 @@ const downloadCsv = (data: object[], fileName: string) => {
 };
 
 export const ReportGenerator = () => {
+  const { season } = useSeason();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(false);
@@ -261,7 +270,7 @@ export const ReportGenerator = () => {
       try {
         setLoading(true);
         const [scheduleSnapshot, clientSnapshot] = await Promise.all([
-          getDocs(collection(db, "schedules")),
+          getDocs(collection(db, season.schedulesCollection)),
           getDocs(collection(db, "clients")),
         ]);
 
@@ -295,7 +304,7 @@ export const ReportGenerator = () => {
     return () => {
       cancelled = true;
     };
-  }, [isOpen, toast]);
+  }, [isOpen, toast, season]);
 
   const filterSchedules = (schedules: Schedule[]): Schedule[] => {
     return schedules.filter(schedule => {
@@ -344,10 +353,9 @@ export const ReportGenerator = () => {
   const adoptionRecords = useMemo<AdoptionRecord[]>(() => {
     const normalizeKey = (value?: string) => (value ?? '').trim().toLowerCase();
 
-    const qualifyingSchedules = schedules.filter(schedule => {
-      const broadcast = schedule.broadcast?.trim();
-      return (broadcast === 'Mesclada' || broadcast === '100% Natal') && schedule.status !== 'cancelled';
-    });
+    const qualifyingSchedules = schedules.filter(schedule =>
+      getAdoptionPlaylist(schedule.broadcast, season) !== null && schedule.status !== 'cancelled'
+    );
 
     const latestByClient = new Map<string, Schedule>();
     qualifyingSchedules.forEach(schedule => {
@@ -378,7 +386,7 @@ export const ReportGenerator = () => {
       }, null);
 
       const playlist: AdoptionRecord['playlist'] = latestPlaylist
-        ? (latestPlaylist.broadcast?.trim() === '100% Natal' ? '100% Natal' : 'Mesclada')
+        ? getAdoptionPlaylist(latestPlaylist.broadcast, season)
         : null;
 
       return {
@@ -389,7 +397,7 @@ export const ReportGenerator = () => {
         lastStartDate,
       };
     });
-  }, [clients, schedules]);
+  }, [clients, schedules, season]);
 
   const filteredAdoptionRecords = useMemo(
     () => adoptionRecords.filter(record => {
@@ -428,28 +436,28 @@ export const ReportGenerator = () => {
     try {
       const scheduleReportData = buildScheduleReportData(sortedFilteredSchedules);
       const adoptionReportData = buildAdoptionReportData(adoptionRecordsForExport);
-      const summaryData = buildAdoptionSummaryData(adoptionRecords, adoptionReportData.length);
+      const summaryData = buildAdoptionSummaryData(adoptionRecords, adoptionReportData.length, season);
       const datePart = new Date().toISOString().split('T')[0];
       let exportedCount = 0;
 
       if (reportOptions.format === 'xlsx') {
         const workbook = XLSX.utils.book_new();
-        let fileName = `relatorio-${datePart}.xlsx`;
+        let fileName = `relatorio-${season.id}-${datePart}.xlsx`;
 
         if (reportType === 'schedules') {
           appendSheet(workbook, 'Agendamentos', scheduleReportData, SCHEDULE_COLUMN_WIDTHS);
-          fileName = `relatorio-agendamentos-${datePart}.xlsx`;
+          fileName = `relatorio-${season.id}-agendamentos-${datePart}.xlsx`;
           exportedCount = scheduleReportData.length;
         } else if (reportType === 'adoption') {
           appendSheet(workbook, 'Resumo', summaryData, SUMMARY_COLUMN_WIDTHS);
           appendSheet(workbook, 'Adesão por Cliente', adoptionReportData, ADOPTION_COLUMN_WIDTHS);
-          fileName = `relatorio-adesao-clientes-${datePart}.xlsx`;
+          fileName = `relatorio-${season.id}-adesao-clientes-${datePart}.xlsx`;
           exportedCount = adoptionReportData.length;
         } else {
           appendSheet(workbook, 'Resumo', summaryData, SUMMARY_COLUMN_WIDTHS);
           appendSheet(workbook, 'Adesão por Cliente', adoptionReportData, ADOPTION_COLUMN_WIDTHS);
           appendSheet(workbook, 'Agendamentos', scheduleReportData, SCHEDULE_COLUMN_WIDTHS);
-          fileName = `relatorio-completo-${datePart}.xlsx`;
+          fileName = `relatorio-${season.id}-completo-${datePart}.xlsx`;
           exportedCount = adoptionReportData.length + scheduleReportData.length;
         }
 
@@ -457,8 +465,8 @@ export const ReportGenerator = () => {
       } else {
         const csvData = reportType === 'adoption' ? adoptionReportData : scheduleReportData;
         const fileName = reportType === 'adoption'
-          ? `relatorio-adesao-clientes-${datePart}.csv`
-          : `relatorio-agendamentos-${datePart}.csv`;
+          ? `relatorio-${season.id}-adesao-clientes-${datePart}.csv`
+          : `relatorio-${season.id}-agendamentos-${datePart}.csv`;
 
         downloadCsv(csvData, fileName);
         exportedCount = csvData.length;
@@ -505,7 +513,7 @@ export const ReportGenerator = () => {
             Gerar Relatório
           </DialogTitle>
           <DialogDescription>
-            Escolha o tipo de relatório, configure os filtros e exporte os dados.
+            Escolha o tipo de relatório, configure os filtros e exporte os dados de {season.name}.
           </DialogDescription>
         </DialogHeader>
 
@@ -637,7 +645,7 @@ export const ReportGenerator = () => {
                   </SelectContent>
                 </Select>
                 <p className="mt-3 text-xs text-muted-foreground">
-                  A adesão é calculada automaticamente: clientes sem agendamento com playlist Mesclada ou 100% Natal são considerados não adotantes.
+                  A adesão é calculada automaticamente: clientes sem agendamento não cancelado com playlist Mesclada ou {season.fullPlaylist} são considerados não adotantes.
                 </p>
               </CardContent>
             </Card>

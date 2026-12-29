@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { useSeason } from '@/contexts/SeasonContext';
+import { SEASONS, SEASON_IDS } from '@/config/seasons';
 import {
   BarChart3,
   CalendarDays,
@@ -17,7 +19,6 @@ import {
   Mail,
   Music,
   ShieldCheck,
-  TreePine,
 } from 'lucide-react';
 
 const LOGIN_ERROR_MESSAGES: Record<string, string> = {
@@ -60,12 +61,14 @@ const getErrorCode = (error: unknown) => {
 };
 
 export const LoginPage = () => {
+  const { seasonId, setSeasonId } = useSeason();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const selectedSeason = SEASONS[seasonId];
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,11 +101,12 @@ export const LoginPage = () => {
         <div className="absolute -right-24 top-20 h-72 w-72 rounded-full bg-white/5 blur-3xl" aria-hidden="true" />
         <div className="absolute -bottom-24 -left-20 h-80 w-80 rounded-full bg-amber-300/10 blur-3xl" aria-hidden="true" />
         <div className="absolute right-1/3 top-1/2 h-40 w-40 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
-        <TreePine
-          className="absolute -right-8 bottom-0 h-80 w-80 text-white/5"
-          strokeWidth={1}
+        <span
+          className="absolute -right-6 bottom-0 select-none text-[18rem] leading-none opacity-10"
           aria-hidden="true"
-        />
+        >
+          {selectedSeason.emoji}
+        </span>
 
         <div className="relative z-10 flex items-center space-x-3">
           <div className="rounded-xl bg-white/10 p-2.5 ring-1 ring-white/15 backdrop-blur">
@@ -110,7 +114,7 @@ export const LoginPage = () => {
           </div>
           <div>
             <h2 className="text-lg font-bold tracking-tight text-white">
-              Agendador Natalinas
+              Agendador de Playlists
             </h2>
             <p className="text-sm text-white/70">Gestão de playlists sazonais</p>
           </div>
@@ -119,9 +123,9 @@ export const LoginPage = () => {
         <div className="relative z-10 max-w-lg space-y-6">
           <div className="space-y-3">
             <h1 className="text-3xl font-bold leading-tight text-white xl:text-4xl">
-              Agendamento e gestão
+              {selectedSeason.emoji} Agendamento e gestão
               <br />
-              de playlists natalinas
+              {selectedSeason.loginHeadingLine}
             </h1>
             <p className="max-w-md text-sm leading-relaxed text-white/70">
               Centralize períodos de veiculação, acompanhe o status dos clientes e mantenha
@@ -164,7 +168,7 @@ export const LoginPage = () => {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
-                Agendador Natalinas
+                Agendador de Playlists
               </h1>
               <p className="text-sm text-muted-foreground">Gestão de playlists sazonais</p>
             </div>
@@ -180,6 +184,46 @@ export const LoginPage = () => {
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4" noValidate>
+            <div className="space-y-2">
+              <Label>Período sazonal</Label>
+              <div
+                role="radiogroup"
+                aria-label="Selecione o período sazonal"
+                className="grid grid-cols-3 gap-2"
+              >
+                {SEASON_IDS.map((seasonOptionId) => {
+                  const option = SEASONS[seasonOptionId];
+                  const isSelected = seasonId === seasonOptionId;
+
+                  return (
+                    <label
+                      key={seasonOptionId}
+                      className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-center transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background ${
+                        isSelected
+                          ? 'border-primary bg-primary/5 text-foreground ring-1 ring-primary/20'
+                          : 'border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="season"
+                        value={seasonOptionId}
+                        checked={isSelected}
+                        onChange={() => setSeasonId(seasonOptionId)}
+                        aria-label={`${option.emoji} ${option.name}`}
+                        className="sr-only"
+                      />
+                      <span className="text-lg leading-none" aria-hidden="true">{option.emoji}</span>
+                      <span className="text-xs font-medium">{option.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                A sessão abrirá com os agendamentos de {selectedSeason.name}.
+              </p>
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="email">E-mail</Label>
               <div className="relative">

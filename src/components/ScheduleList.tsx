@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { collection, getDocs, Timestamp, deleteDoc, doc } from 'firebase/firesto
 import { db } from '../config/firebase';
 import { EditScheduleDialog } from './EditScheduleDialog';
 import { ScheduleObservation } from './ScheduleObservation';
-import type { PlaylistFilter } from './PlaylistAdoptionCard';
+import { useSeason } from '@/contexts/SeasonContext';
+import { isAdoptionBroadcast, type PlaylistFilter } from '@/config/seasons';
 import { parse, endOfDay, isBefore, isAfter } from 'date-fns';
 
 interface Schedule {
@@ -93,8 +94,10 @@ const getStatusText = (status: string) => {
   }
 };
 
-const getBroadcastColor = (broadcast: string) => {
-  return broadcast === "100% Natal" ? "bg-christmas-red text-christmas-white" : "bg-indigo-600 text-white";
+const getBroadcastColor = (broadcast: string, fullPlaylist: PlaylistFilter) => {
+  return broadcast === fullPlaylist
+    ? "bg-christmas-red text-christmas-white"
+    : "bg-indigo-600 text-white";
 };
 
 const getMusicStyleColor = (style: string) => {
@@ -102,6 +105,7 @@ const getMusicStyleColor = (style: string) => {
 };
 
 export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: ScheduleListProps) => {
+  const { season } = useSeason();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -110,10 +114,10 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
   const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
 
-  const fetchSchedules = async () => {
+  const fetchSchedules = useCallback(async () => {
     try {
       setLoading(true);
-      const schedulesCollection = collection(db, "schedules");
+      const schedulesCollection = collection(db, season.schedulesCollection);
       const scheduleSnapshot = await getDocs(schedulesCollection);
       const schedulesList: Schedule[] = scheduleSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Schedule));
       schedulesList.sort((a, b) => {
@@ -126,14 +130,14 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
       console.error("Erro ao buscar agendamentos:", err);
       setError("Não foi possível carregar os agendamentos.");
     } finally { setLoading(false); }
-  };
+  }, [season]);
 
-  useEffect(() => { fetchSchedules(); }, []);
+  useEffect(() => { fetchSchedules(); }, [fetchSchedules]);
 
   const handleDeleteSchedule = async (id: string) => {
     if (!window.confirm("Tem certeza que deseja excluir este agendamento?")) return;
     try {
-      await deleteDoc(doc(db, "schedules", id));
+      await deleteDoc(doc(db, season.schedulesCollection, id));
       toast({ title: "Sucesso!", description: "Agendamento excluído com sucesso." });
       fetchSchedules();
     } catch (err) {
@@ -152,8 +156,7 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
 
     const latestByClient = new Map<string, Schedule>();
     schedules.forEach(schedule => {
-      const broadcast = schedule.broadcast?.trim();
-      if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+      if (!isAdoptionBroadcast(schedule.broadcast, season)) return;
       if (schedule.status === 'cancelled') return;
 
       const clientKey = schedule.client || schedule.clientName || schedule.id;
@@ -188,7 +191,7 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
       <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="text-left">
           <h3 className="text-lg font-semibold text-foreground">Agendamentos de Playlist</h3>
-          <p className="text-sm text-muted-foreground">Gerencie as programações natalinas dos clientes</p>
+          <p className="text-sm text-muted-foreground">Gerencie as {season.programsLabel} dos clientes</p>
         </div>
         <div className="flex w-full items-center gap-2 lg:w-auto">
           <div className="relative min-w-0 flex-1 lg:min-w-[300px]">
@@ -239,7 +242,7 @@ export const ScheduleList = ({ playlistFilter = null, onClearPlaylistFilter }: S
                     <div className="flex flex-wrap items-center gap-2 mt-1">
                       <Badge className={getMusicStyleColor(schedule.musicStyle)}>{schedule.musicStyle}</Badge>
                       <Badge className={getStatusColor(dynamicStatus)}>{getStatusText(dynamicStatus)}</Badge>
-                      <Badge className={getBroadcastColor(schedule.broadcast)}>{schedule.broadcast}</Badge>
+                      <Badge className={getBroadcastColor(schedule.broadcast, season.fullPlaylist)}>{schedule.broadcast}</Badge>
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-2">

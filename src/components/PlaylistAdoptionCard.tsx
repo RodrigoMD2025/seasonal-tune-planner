@@ -4,16 +4,18 @@ import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useSeason } from "@/contexts/SeasonContext";
+import type { PlaylistFilter } from "@/config/seasons";
 
-export type PlaylistFilter = "Mesclada" | "100% Natal";
+export type { PlaylistFilter } from "@/config/seasons";
 
 interface PlaylistAdoptionCardProps {
   mescladaCount: number;
-  natalCount: number;
+  fullCount: number;
   nonAdoptedCount: number;
   totalClients: number;
   mescladaPercentage: number;
-  natalPercentage: number;
+  fullPercentage: number;
   nonAdoptedPercentage: number;
   adoptionRate: number;
   nonAdoptedClients: string[];
@@ -91,19 +93,20 @@ const AdoptionBar = ({
 
 export const PlaylistAdoptionCard = ({
   mescladaCount,
-  natalCount,
+  fullCount,
   nonAdoptedCount,
   totalClients,
   mescladaPercentage,
-  natalPercentage,
+  fullPercentage,
   nonAdoptedPercentage,
   adoptionRate,
   nonAdoptedClients,
   activeFilter = null,
   onSelect,
 }: PlaylistAdoptionCardProps) => {
+  const { season } = useSeason();
   const [isNonAdoptedOpen, setIsNonAdoptedOpen] = useState(false);
-  const totalAdopters = mescladaCount + natalCount;
+  const totalAdopters = mescladaCount + fullCount;
 
   return (
     <>
@@ -112,7 +115,7 @@ export const PlaylistAdoptionCard = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-lg">
               <BarChart3 className="h-5 w-5 text-primary" />
-              Adesão à Programação Natalina
+              Adesão à {season.programLabel}
             </CardTitle>
             {totalClients > 0 && (
               <Badge variant="secondary" className="font-medium">
@@ -139,14 +142,14 @@ export const PlaylistAdoptionCard = ({
                 onSelect={() => onSelect?.("Mesclada")}
               />
               <AdoptionBar
-                label="100% Natal"
-                count={natalCount}
+                label={season.fullPlaylist}
+                count={fullCount}
                 total={totalClients}
-                percentage={natalPercentage}
+                percentage={fullPercentage}
                 color="#16a34a"
-                actionTitle="Filtrar agendamentos com playlist 100% Natal"
-                isActive={activeFilter === "100% Natal"}
-                onSelect={() => onSelect?.("100% Natal")}
+                actionTitle={`Filtrar agendamentos com playlist ${season.fullPlaylist}`}
+                isActive={activeFilter === season.fullPlaylist}
+                onSelect={() => onSelect?.(season.fullPlaylist)}
               />
               <AdoptionBar
                 label="Não adotou"
@@ -154,7 +157,7 @@ export const PlaylistAdoptionCard = ({
                 total={totalClients}
                 percentage={nonAdoptedPercentage}
                 color="#dc2626"
-                actionTitle="Ver clientes que não adotaram a programação natalina"
+                actionTitle="Ver clientes que não adotaram a programação"
                 onSelect={() => setIsNonAdoptedOpen(true)}
               />
             </div>
@@ -174,7 +177,7 @@ export const PlaylistAdoptionCard = ({
               {nonAdoptedCount} {nonAdoptedCount === 1 ? 'Cliente' : 'Clientes'} sem adesão
             </DialogTitle>
             <DialogDescription className="text-base leading-relaxed text-justify">
-              Clientes cadastrados sem agendamento com playlist Mesclada ou 100% Natal.
+              Clientes cadastrados sem agendamento com playlist Mesclada ou {season.fullPlaylist}.
               A classificação é automática.
             </DialogDescription>
           </DialogHeader>
@@ -192,7 +195,7 @@ export const PlaylistAdoptionCard = ({
             </ul>
           ) : (
             <p className="text-base text-muted-foreground">
-              Todos os clientes cadastrados adotaram uma playlist natalina.
+              Todos os clientes cadastrados adotaram uma {season.playlistContextLabel}.
             </p>
           )}
         </DialogContent>

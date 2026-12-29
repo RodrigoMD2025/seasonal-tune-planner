@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import { collection, doc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase'; // Importar a instância do Firestore
 import { useToast } from "@/hooks/use-toast"; // Importar useToast
+import { SEASON_LIST } from '@/config/seasons';
 
 const DEFAULT_MUSIC_STYLES = ["CMD", "ICMD", "FMD", "APMD", "LMD"];
 
@@ -118,30 +119,48 @@ export const EditClientDialog = ({ open, onOpenChange, clientToEdit, onClientUpd
       const nameChanged = trimmedName !== clientToEdit.name;
       const styleChanged = musicStyle !== clientToEdit.musicStyle;
 
-      // Mantém os agendamentos vinculados em sincronia quando nome ou estilo mudam.
-      const linkedSchedules = nameChanged || styleChanged
-        ? await getDocs(query(collection(db, "schedules"), where("client", "==", clientToEdit.id)))
-        : null;
+      // Mantém os agendamentos vinculados de todas as estações em sincronia quando nome ou estilo mudam.
+      const linkedScheduleDocs = nameChanged || styleChanged
+        ? (
+          await Promise.all(
+            SEASON_LIST.map((seasonConfig) =>
+              getDocs(query(
+                collection(db, seasonConfig.schedulesCollection),
+                where("client", "==", clientToEdit.id),
+              )),
+            ),
+          )
+        ).flatMap((snapshot) => snapshot.docs)
+        : [];
 
-      const batch = writeBatch(db);
+      const updates = [
+        {
+          ref: clientRef,
+          data: {
+            name: trimmedName,
+            musicStyle: musicStyle, // Usar musicStyle do estado
+            phone: phone,
+            email: email,
+            contact: contact,
+            status: status,
+          },
+        },
+        ...linkedScheduleDocs.map((scheduleDoc) => ({
+          ref: scheduleDoc.ref,
+          data: {
+            clientName: trimmedName,
+            musicStyle: musicStyle,
+          },
+        })),
+      ];
 
-      batch.update(clientRef, {
-        name: trimmedName,
-        musicStyle: musicStyle, // Usar musicStyle do estado
-        phone: phone,
-        email: email,
-        contact: contact,
-        status: status,
-      });
-
-      linkedSchedules?.docs.forEach((scheduleDoc) => {
-        batch.update(scheduleDoc.ref, {
-          clientName: trimmedName,
-          musicStyle: musicStyle,
+      for (let index = 0; index < updates.length; index += 450) {
+        const batch = writeBatch(db);
+        updates.slice(index, index + 450).forEach((update) => {
+          batch.update(update.ref, update.data);
         });
-      });
-
-      await batch.commit();
+        await batch.commit();
+      }
 
       onClientUpdated(); // Recarrega a lista de clientes
       onOpenChange(false); // Fecha o diálogo após salvar

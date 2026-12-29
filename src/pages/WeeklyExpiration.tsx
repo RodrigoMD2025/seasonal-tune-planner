@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'; // Adicionado: Import do componen
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/select';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { ScheduleObservation } from '@/components/ScheduleObservation';
+import { useSeason } from '@/contexts/SeasonContext';
 
 interface Schedule {
   id: string;
@@ -40,6 +41,7 @@ const parseDate = (date: string | Timestamp): Date | null => {
 };
 
 const WeeklyExpirationPage = () => {
+  const { season } = useSeason();
   const [searchParams, setSearchParams] = useSearchParams();
   const [allSchedules, setAllSchedules] = useState<Schedule[]>([]);
   const [activeTab, setActiveTab] = useState<'expiring' | 'broadcasting'>('expiring');
@@ -115,8 +117,9 @@ const WeeklyExpirationPage = () => {
   useEffect(() => {
     const fetchSchedules = async () => {
       setLoading(true);
+      setError(null);
       try {
-        const schedulesSnapshot = await getDocs(collection(db, 'schedules'));
+        const schedulesSnapshot = await getDocs(collection(db, season.schedulesCollection));
         setAllSchedules(schedulesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Schedule)));
       } catch (err) {
         console.error("Erro ao buscar agendamentos:", err);
@@ -127,7 +130,7 @@ const WeeklyExpirationPage = () => {
     };
 
     fetchSchedules();
-  }, []);
+  }, [season]);
 
   const handleToggleTreated = async (scheduleId: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
@@ -135,7 +138,7 @@ const WeeklyExpirationPage = () => {
     setAllSchedules(prev => prev.map(s => s.id === scheduleId ? { ...s, validadeTratada: newStatus } : s));
 
     try {
-      const scheduleRef = doc(db, 'schedules', scheduleId);
+      const scheduleRef = doc(db, season.schedulesCollection, scheduleId);
       await updateDoc(scheduleRef, { validadeTratada: newStatus });
     } catch (err) {
       console.error("Erro ao atualizar status:", err);
@@ -151,7 +154,7 @@ const WeeklyExpirationPage = () => {
     setAllSchedules(prev => prev.map(s => s.id === scheduleId ? { ...s, veiculacaoTratada: newStatus } : s));
 
     try {
-      const scheduleRef = doc(db, 'schedules', scheduleId);
+      const scheduleRef = doc(db, season.schedulesCollection, scheduleId);
       await updateDoc(scheduleRef, { veiculacaoTratada: newStatus });
     } catch (err) {
       console.error("Erro ao atualizar status de veiculação:", err);

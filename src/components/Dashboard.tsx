@@ -13,6 +13,8 @@ import { ImportClientsDialog } from "./ImportClientsDialog";
 import { ReportGenerator } from "./ReportGenerator";
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSeason } from '@/contexts/SeasonContext';
+import { getAdoptionPlaylist, isAdoptionBroadcast, type SeasonConfig } from '@/config/seasons';
 import { ThemeToggle } from './ThemeToggle';
 
 import { collection, getDocs, Timestamp } from 'firebase/firestore';
@@ -146,8 +148,8 @@ type DisplayClient = {
   treatedCount: number;
 };
 
-const getPlaylistBadgeClass = (playlist: string) => {
-  if (playlist === '100% Natal') return 'border-transparent bg-christmas-red text-christmas-white hover:bg-christmas-red';
+const getPlaylistBadgeClass = (playlist: string, season: SeasonConfig) => {
+  if (playlist === season.fullPlaylist) return 'border-transparent bg-christmas-red text-christmas-white hover:bg-christmas-red';
   if (playlist === 'Mesclada') return 'border-transparent bg-indigo-600 text-white hover:bg-indigo-600';
   return 'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80';
 };
@@ -183,12 +185,6 @@ const DAY_DIALOG_DESCRIPTIONS: Record<DayDialogMode, string> = {
 
 type DayPlaylistFilter = 'all' | PlaylistFilter;
 
-const DAY_PLAYLIST_FILTER_OPTIONS: { value: DayPlaylistFilter; label: string; dotClass?: string }[] = [
-  { value: 'all', label: 'Todas' },
-  { value: 'Mesclada', label: 'Mesclada', dotClass: 'bg-indigo-600' },
-  { value: '100% Natal', label: '100% Natal', dotClass: 'bg-christmas-red' },
-];
-
 interface DayClientsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -197,9 +193,15 @@ interface DayClientsDialogProps {
 }
 
 const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogProps) => {
+  const { season } = useSeason();
   const [searchTerm, setSearchTerm] = useState('');
   const [playlistFilter, setPlaylistFilter] = useState<DayPlaylistFilter>('all');
   const playlistFilterName = useId();
+  const dayPlaylistFilterOptions: { value: DayPlaylistFilter; label: string; dotClass?: string }[] = [
+    { value: 'all', label: 'Todas' },
+    { value: 'Mesclada', label: 'Mesclada', dotClass: 'bg-indigo-600' },
+    { value: season.fullPlaylist, label: season.fullPlaylist, dotClass: 'bg-christmas-red' },
+  ];
 
   useEffect(() => {
     if (!open) {
@@ -270,7 +272,7 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-muted-foreground">Playlist:</span>
               <div role="radiogroup" aria-label="Filtrar por playlist" className="inline-flex flex-wrap gap-1 rounded-lg border border-border/60 bg-background p-1">
-                {DAY_PLAYLIST_FILTER_OPTIONS.map(option => {
+                {dayPlaylistFilterOptions.map(option => {
                   const isActive = playlistFilter === option.value;
 
                   return (
@@ -336,7 +338,7 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
                     </p>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {client.playlists.map(playlist => (
-                        <Badge key={playlist} className={getPlaylistBadgeClass(playlist)}>
+                        <Badge key={playlist} className={getPlaylistBadgeClass(playlist, season)}>
                           {playlist}
                         </Badge>
                       ))}
@@ -367,6 +369,7 @@ const DayClientsDialog = ({ open, onOpenChange, data, mode }: DayClientsDialogPr
 
 const Dashboard = () => {
   const { logout } = useAuth();
+  const { season } = useSeason();
   const [activeTab, setActiveTab] = useState("schedules");
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
@@ -404,7 +407,7 @@ const Dashboard = () => {
         const getClientName = (schedule: Schedule) =>
           schedule.clientName?.trim() || clientNameMap.get(schedule.client) || 'Cliente sem nome';
 
-        const schedulesSnapshot = await getDocs(collection(db, "schedules"));
+        const schedulesSnapshot = await getDocs(collection(db, season.schedulesCollection));
         const allSchedules: Schedule[] = schedulesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Schedule));
         setAllSchedules(allSchedules);
         setClientNamesById(clientNameMap);
@@ -427,11 +430,10 @@ const Dashboard = () => {
           if (normalizedName) clientIdsByName.set(normalizedName, id);
         });
 
-        // Base do indicador: clientes que aderiram ao Natal (Mesclada ou 100% Natal).
+        // Base do indicador: clientes que aderiram à estação (Mesclada ou 100% da estação).
         const latestAdoptionByClient = new Map<string, Schedule>();
         allSchedules.forEach(s => {
-          const broadcast = s.broadcast?.trim();
-          if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+          if (!isAdoptionBroadcast(s.broadcast, season)) return;
           if (s.status === 'cancelled') return;
 
           const clientKey = normalizeKey(s.client || s.clientName || s.id);
@@ -461,8 +463,7 @@ const Dashboard = () => {
         const activeClientIds = new Set<string>();
         allSchedules.forEach(s => {
           if (s.status === 'cancelled' || s.status === 'draft') return;
-          const broadcast = s.broadcast?.trim();
-          if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+          if (!isAdoptionBroadcast(s.broadcast, season)) return;
 
           const startDate = parseDate(s.startDate);
           if (!startDate || isAfter(startDate, todayEnd)) return;
@@ -531,7 +532,7 @@ const Dashboard = () => {
                 value: `${servedPercentage}%`,
                 description: adopterClientsCount > 0
                   ? `${servedClientsCount} de ${adopterClientsCount} ${adopterClientsCount === 1 ? 'cliente aderente' : 'clientes aderentes'} com veiculação iniciada`
-                  : 'Nenhum cliente aderente ao Natal',
+                  : `Nenhum cliente aderente ao ${season.name}`,
                 progress: {
                   percentage: servedPercentage,
                   served: servedClientsCount,
@@ -552,7 +553,7 @@ const Dashboard = () => {
     };
 
     fetchDashboardStats();
-  }, []);
+  }, [season]);
 
   const selectedWeek = useMemo(() => {
     const start = getStartOfWeek(weekReferenceDate);
@@ -640,8 +641,7 @@ const Dashboard = () => {
     const latestByClient = new Map<string, Schedule>();
 
     allSchedules.forEach(schedule => {
-      const broadcast = schedule.broadcast?.trim();
-      if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+      if (!isAdoptionBroadcast(schedule.broadcast, season)) return;
       if (schedule.status === 'cancelled') return;
 
       const clientKey = normalizeKey(schedule.client || schedule.clientName || schedule.id);
@@ -654,7 +654,7 @@ const Dashboard = () => {
     });
 
     let mescladaCount = 0;
-    let natalCount = 0;
+    let fullCount = 0;
     const nonAdoptedClients: string[] = [];
 
     if (clientNamesById.size > 0) {
@@ -668,15 +668,15 @@ const Dashboard = () => {
           return;
         }
 
-        const broadcast = schedule.broadcast?.trim();
-        if (broadcast === 'Mesclada') mescladaCount += 1;
-        else if (broadcast === '100% Natal') natalCount += 1;
+        const playlist = getAdoptionPlaylist(schedule.broadcast, season);
+        if (playlist === 'Mesclada') mescladaCount += 1;
+        else if (playlist === season.fullPlaylist) fullCount += 1;
       });
     } else {
       latestByClient.forEach(schedule => {
-        const broadcast = schedule.broadcast?.trim();
-        if (broadcast === 'Mesclada') mescladaCount += 1;
-        else if (broadcast === '100% Natal') natalCount += 1;
+        const playlist = getAdoptionPlaylist(schedule.broadcast, season);
+        if (playlist === 'Mesclada') mescladaCount += 1;
+        else if (playlist === season.fullPlaylist) fullCount += 1;
       });
     }
 
@@ -685,26 +685,26 @@ const Dashboard = () => {
     const nonAdoptedCount = nonAdoptedClients.length;
     const totalClients = clientNamesById.size > 0
       ? clientNamesById.size
-      : mescladaCount + natalCount;
-    const totalAdopters = mescladaCount + natalCount;
-    const [mescladaPercentage, natalPercentage, nonAdoptedPercentage] = calculateAdoptionPercentages([
+      : mescladaCount + fullCount;
+    const totalAdopters = mescladaCount + fullCount;
+    const [mescladaPercentage, fullPercentage, nonAdoptedPercentage] = calculateAdoptionPercentages([
       mescladaCount,
-      natalCount,
+      fullCount,
       nonAdoptedCount,
     ]);
 
     return {
       mescladaCount,
-      natalCount,
+      fullCount,
       nonAdoptedCount,
       nonAdoptedClients,
       totalClients,
       mescladaPercentage,
-      natalPercentage,
+      fullPercentage,
       nonAdoptedPercentage,
       adoptionRate: totalClients > 0 ? Math.round((totalAdopters / totalClients) * 100) : 0,
     };
-  }, [allSchedules, clientNamesById]);
+  }, [allSchedules, clientNamesById, season]);
 
   const handlePreviousWeek = () => {
     setWeekReferenceDate(prev => addDays(prev, -7));
@@ -736,7 +736,7 @@ const Dashboard = () => {
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex flex-col items-start gap-4">
             <div className="flex-1 min-w-0">
-              <h1 className="text-2xl font-bold text-foreground">🎄 Sistema de Playlists Natalinas</h1>
+              <h1 className="text-2xl font-bold text-foreground">{season.systemTitle}</h1>
               <p className="text-muted-foreground mt-1">Gerencie agendamentos de playlists sazonais</p>
             </div>
             <div className="flex gap-3 flex-shrink-0 items-center">
@@ -933,11 +933,11 @@ const Dashboard = () => {
         {!statsLoading && !statsError && (
           <PlaylistAdoptionCard
             mescladaCount={playlistAdoption.mescladaCount}
-            natalCount={playlistAdoption.natalCount}
+            fullCount={playlistAdoption.fullCount}
             nonAdoptedCount={playlistAdoption.nonAdoptedCount}
             totalClients={playlistAdoption.totalClients}
             mescladaPercentage={playlistAdoption.mescladaPercentage}
-            natalPercentage={playlistAdoption.natalPercentage}
+            fullPercentage={playlistAdoption.fullPercentage}
             nonAdoptedPercentage={playlistAdoption.nonAdoptedPercentage}
             adoptionRate={playlistAdoption.adoptionRate}
             nonAdoptedClients={playlistAdoption.nonAdoptedClients}
