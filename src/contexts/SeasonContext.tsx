@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_SEASON_ID,
   SEASONS,
@@ -35,6 +35,15 @@ export const useSeason = () => {
 
 export const SeasonProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [seasonId, setSeasonIdState] = useState<SeasonId>(getStoredSeasonId);
+
+  // Aplica o tema sazonal no elemento raiz para alcançar também portais (diálogos, selects etc.).
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.season = seasonId;
+    return () => {
+      delete root.dataset.season;
+    };
+  }, [seasonId]);
 
   const setSeasonId = useCallback((nextSeasonId: SeasonId) => {
     if (!isSeasonId(nextSeasonId)) return;

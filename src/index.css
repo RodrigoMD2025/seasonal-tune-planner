@@ -130,6 +130,132 @@ All colors MUST be HSL.
     --sidebar-border: 159 15% 20%;
     --sidebar-ring: 158 50% 45%;
   }
+
+  /* Tema sazonal: Carnaval (roxo/magenta + dourado) */
+  :root[data-season="carnaval"] {
+    --background: 285 25% 99%;
+    --foreground: 285 35% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 285 35% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 285 35% 14%;
+
+    --primary: 272 68% 42%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 285 25% 95%;
+    --secondary-foreground: 285 30% 20%;
+
+    --muted: 285 18% 96%;
+    --muted-foreground: 285 12% 44%;
+
+    --accent: 42 95% 62%;
+    --accent-foreground: 285 35% 15%;
+
+    --border: 285 22% 90%;
+    --input: 285 22% 93%;
+    --ring: 293 69% 49%;
+
+    --gradient-christmas: linear-gradient(135deg, hsl(272 72% 47%), hsl(293 69% 49%));
+    --gradient-subtle: linear-gradient(180deg, hsl(285 20% 96%), hsl(285 16% 92%));
+    --shadow-christmas: 0 10px 30px -10px hsl(272 68% 42% / 0.35);
+  }
+
+  :root.dark[data-season="carnaval"] {
+    --background: 273 25% 7%;
+    --foreground: 285 15% 95%;
+
+    --card: 273 22% 10%;
+    --card-foreground: 285 15% 95%;
+
+    --popover: 273 22% 10%;
+    --popover-foreground: 285 15% 95%;
+
+    --primary: 272 65% 45%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 273 18% 16%;
+    --secondary-foreground: 285 12% 90%;
+
+    --muted: 273 15% 15%;
+    --muted-foreground: 285 10% 65%;
+
+    --accent: 42 90% 60%;
+    --accent-foreground: 273 30% 8%;
+
+    --border: 273 15% 21%;
+    --input: 273 15% 22%;
+    --ring: 293 65% 58%;
+
+    --gradient-christmas: linear-gradient(135deg, hsl(272 68% 44%), hsl(293 65% 47%));
+    --gradient-subtle: linear-gradient(180deg, hsl(273 22% 9%), hsl(273 20% 6%));
+    --shadow-christmas: 0 10px 30px -10px hsl(272 68% 45% / 0.45);
+  }
+
+  /* Tema sazonal: São João (vermelho-fogueira/laranja + dourado) */
+  :root[data-season="sao-joao"] {
+    --background: 25 30% 99%;
+    --foreground: 20 35% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 20 35% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 35% 14%;
+
+    --primary: 10 74% 37%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 25 35% 95%;
+    --secondary-foreground: 20 35% 20%;
+
+    --muted: 25 25% 96%;
+    --muted-foreground: 20 15% 44%;
+
+    --accent: 42 95% 58%;
+    --accent-foreground: 20 35% 15%;
+
+    --border: 25 30% 90%;
+    --input: 25 30% 93%;
+    --ring: 17 88% 40%;
+
+    --gradient-christmas: linear-gradient(135deg, hsl(0 70% 35%), hsl(17 88% 40%));
+    --gradient-subtle: linear-gradient(180deg, hsl(25 25% 96%), hsl(20 20% 92%));
+    --shadow-christmas: 0 10px 30px -10px hsl(10 74% 37% / 0.35);
+  }
+
+  :root.dark[data-season="sao-joao"] {
+    --background: 20 25% 7%;
+    --foreground: 30 12% 95%;
+
+    --card: 20 20% 10%;
+    --card-foreground: 30 12% 95%;
+
+    --popover: 20 20% 10%;
+    --popover-foreground: 30 12% 95%;
+
+    --primary: 12 70% 42%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 22 18% 16%;
+    --secondary-foreground: 30 12% 90%;
+
+    --muted: 22 15% 15%;
+    --muted-foreground: 28 10% 65%;
+
+    --accent: 42 90% 60%;
+    --accent-foreground: 20 30% 8%;
+
+    --border: 24 15% 21%;
+    --input: 24 15% 22%;
+    --ring: 24 85% 55%;
+
+    --gradient-christmas: linear-gradient(135deg, hsl(0 68% 38%), hsl(17 82% 42%));
+    --gradient-subtle: linear-gradient(180deg, hsl(22 22% 9%), hsl(20 20% 6%));
+    --shadow-christmas: 0 10px 30px -10px hsl(12 70% 42% / 0.45);
+  }
 }
 
 @layer base {
