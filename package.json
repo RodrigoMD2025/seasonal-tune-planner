@@ -117,7 +117,22 @@
     ],
     "globals": {
       "ts-jest": {
-        "useESM": true
+        "tsconfig": {
+          "target": "ES2020",
+          "module": "commonjs",
+          "moduleResolution": "node",
+          "jsx": "react-jsx",
+          "esModuleInterop": true,
+          "allowSyntheticDefaultImports": true,
+          "skipLibCheck": true,
+          "strict": false,
+          "baseUrl": ".",
+          "paths": {
+            "@/*": [
+              "src/*"
+            ]
+          }
+        }
       }
     },
     "moduleNameMapper": {
