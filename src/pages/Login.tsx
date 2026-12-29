@@ -227,14 +227,14 @@ export const LoginPage = () => {
             <div className="space-y-2">
               <Label htmlFor="email">E-mail</Label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Mail className={`absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${selectedSeason.loginTheme.inputIconClass}`} />
                 <Input
                   id="email"
                   type="email"
                   placeholder="seu@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="pl-9"
+                  className={`pl-9 ${selectedSeason.loginTheme.inputClass}`}
                   autoComplete="email"
                   autoFocus
                 />
@@ -244,20 +244,20 @@ export const LoginPage = () => {
             <div className="space-y-2">
               <Label htmlFor="password">Senha</Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Lock className={`absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${selectedSeason.loginTheme.inputIconClass}`} />
                 <Input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pl-9 pr-10"
+                  className={`pl-9 pr-10 ${selectedSeason.loginTheme.inputClass}`}
                   autoComplete="current-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((visible) => !visible)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                  className={`absolute right-3 top-1/2 -translate-y-1/2 transition-colors hover:text-foreground ${selectedSeason.loginTheme.inputIconClass}`}
                   aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

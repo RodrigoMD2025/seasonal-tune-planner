@@ -49,5 +49,10 @@ describe('season configuration', () => {
 
     const buttonClasses = new Set(SEASON_LIST.map(season => season.loginTheme.buttonClass));
     expect(buttonClasses.size).toBe(3);
+
+    const inputClasses = new Set(SEASON_LIST.map(season => season.loginTheme.inputClass));
+    expect(inputClasses.size).toBe(3);
+    expect(SEASONS.carnaval.loginTheme.inputClass).toContain('bg-fuchsia-50');
+    expect(SEASONS['sao-joao'].loginTheme.inputClass).toContain('bg-orange-50');
   });
 });

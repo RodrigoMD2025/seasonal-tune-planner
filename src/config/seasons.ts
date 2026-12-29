@@ -11,6 +11,8 @@ export interface SeasonLoginTheme {
   buttonClass: string;
   mobileIconWrapperClass: string;
   mobileIconClass: string;
+  inputClass: string;
+  inputIconClass: string;
   selectedOptionClass: string;
   focusRingClass: string;
 }
@@ -52,6 +54,8 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
       buttonClass: 'bg-gradient-christmas shadow-christmas focus-visible:ring-emerald-500',
       mobileIconWrapperClass: 'from-emerald-500/20 to-emerald-500/5 ring-emerald-500/20',
       mobileIconClass: 'text-emerald-700 dark:text-emerald-400',
+      inputClass: 'border-emerald-600/40 bg-emerald-50 transition-colors focus-visible:border-emerald-600 focus-visible:ring-emerald-600 dark:border-emerald-500/40 dark:bg-emerald-950/30 dark:focus-visible:border-emerald-400 dark:focus-visible:ring-emerald-400',
+      inputIconClass: 'text-emerald-700/80 dark:text-emerald-400/80',
       selectedOptionClass: 'border-emerald-600 bg-emerald-500/10 ring-1 ring-emerald-600/30',
       focusRingClass: 'focus-within:ring-emerald-600',
     },
@@ -76,6 +80,8 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
       buttonClass: 'bg-gradient-to-br from-purple-700 to-fuchsia-600 shadow-lg shadow-fuchsia-950/25 hover:brightness-110 focus-visible:ring-fuchsia-400',
       mobileIconWrapperClass: 'from-fuchsia-500/20 to-purple-500/5 ring-fuchsia-500/20',
       mobileIconClass: 'text-fuchsia-700 dark:text-fuchsia-400',
+      inputClass: 'border-fuchsia-600/40 bg-fuchsia-50 transition-colors focus-visible:border-fuchsia-600 focus-visible:ring-fuchsia-600 dark:border-fuchsia-500/40 dark:bg-fuchsia-950/30 dark:focus-visible:border-fuchsia-400 dark:focus-visible:ring-fuchsia-400',
+      inputIconClass: 'text-fuchsia-700/80 dark:text-fuchsia-400/80',
       selectedOptionClass: 'border-fuchsia-600 bg-fuchsia-500/10 ring-1 ring-fuchsia-600/30',
       focusRingClass: 'focus-within:ring-fuchsia-500',
     },
@@ -100,6 +106,8 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
       buttonClass: 'bg-gradient-to-br from-red-800 to-orange-700 shadow-lg shadow-orange-950/25 hover:brightness-110 focus-visible:ring-orange-400',
       mobileIconWrapperClass: 'from-orange-500/20 to-red-500/5 ring-orange-500/20',
       mobileIconClass: 'text-orange-700 dark:text-orange-400',
+      inputClass: 'border-orange-600/40 bg-orange-50 transition-colors focus-visible:border-orange-600 focus-visible:ring-orange-600 dark:border-orange-500/40 dark:bg-orange-950/30 dark:focus-visible:border-orange-400 dark:focus-visible:ring-orange-400',
+      inputIconClass: 'text-orange-700/80 dark:text-orange-400/80',
       selectedOptionClass: 'border-orange-600 bg-orange-500/10 ring-1 ring-orange-600/30',
       focusRingClass: 'focus-within:ring-orange-600',
     },
