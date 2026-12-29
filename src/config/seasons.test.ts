@@ -52,7 +52,7 @@ describe('season configuration', () => {
 
     const inputClasses = new Set(SEASON_LIST.map(season => season.loginTheme.inputClass));
     expect(inputClasses.size).toBe(3);
-    expect(SEASONS.carnaval.loginTheme.inputClass).toContain('bg-fuchsia-100');
-    expect(SEASONS['sao-joao'].loginTheme.inputClass).toContain('bg-orange-100');
+    expect(SEASONS.carnaval.loginTheme.inputClass).toContain('bg-fuchsia-200');
+    expect(SEASONS['sao-joao'].loginTheme.inputClass).toContain('bg-orange-200');
   });
 });

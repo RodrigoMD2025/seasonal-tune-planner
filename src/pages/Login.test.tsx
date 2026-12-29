@@ -42,7 +42,7 @@ describe('LoginPage seasonal theming', () => {
     expect(aside).toHaveClass('from-purple-800');
     expect(aside).toHaveClass('via-fuchsia-900');
     expect(screen.getByRole('button', { name: 'Entrar' })).toHaveClass('from-purple-700');
-    expect(emailInput).toHaveClass('bg-fuchsia-100');
+    expect(emailInput).toHaveClass('bg-fuchsia-200');
     expect(screen.getByLabelText('🎭 Carnaval').closest('label')).toHaveClass('border-fuchsia-600');
 
     fireEvent.click(screen.getByLabelText('🌽 São João'));
@@ -50,7 +50,7 @@ describe('LoginPage seasonal theming', () => {
     expect(aside).toHaveClass('from-red-900');
     expect(aside).toHaveClass('to-amber-950');
     expect(screen.getByRole('button', { name: 'Entrar' })).toHaveClass('from-red-800');
-    expect(emailInput).toHaveClass('bg-orange-100');
+    expect(emailInput).toHaveClass('bg-orange-200');
     expect(screen.getByLabelText('🌽 São João').closest('label')).toHaveClass('border-orange-600');
   });
 });
