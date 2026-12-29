@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,13 @@ import { collection, getDocs, Timestamp, deleteDoc, doc, query, where } from 'fi
 import { db } from '../config/firebase';
 import { formatDate } from '@/lib/date-utils';
 import { EditClientDialog } from './EditClientDialog';
+import { useSeason } from '@/contexts/SeasonContext';
+import {
+  SEASON_LIST,
+  getAdoptionPlaylist,
+  isAdoptionBroadcast,
+  type PlaylistFilter,
+} from '@/config/seasons';
 
 // Nova interface Client para Firestore
 interface Client {
@@ -23,7 +30,7 @@ interface Client {
   contact?: string;
   status?: "active" | "inactive";
   createdAt: Date;
-  adoptionPlaylist?: "Mesclada" | "100% Natal" | null;
+  adoptionPlaylist?: PlaylistFilter | null;
 }
 
 interface Schedule {
@@ -42,8 +49,11 @@ const getMusicStyleColor = (style: string) => {
   return "bg-blue-500 text-white";
 };
 
-const getAdoptionBadgeColor = (playlist: Client['adoptionPlaylist']) => {
-  if (playlist === "100% Natal") return "bg-christmas-red text-christmas-white";
+const getAdoptionBadgeColor = (
+  playlist: Client['adoptionPlaylist'],
+  fullPlaylist: PlaylistFilter,
+) => {
+  if (playlist === fullPlaylist) return "bg-christmas-red text-christmas-white";
   if (playlist === "Mesclada") return "bg-amber-500 text-white";
   return "bg-gray-600 text-white";
 };
@@ -60,6 +70,7 @@ const getScheduleReferenceTime = (schedule: Schedule): number => {
 };
 
 export const ClientList = () => {
+  const { season } = useSeason();
   const [clients, setClients] = useState<Client[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [adoptionFilter, setAdoptionFilter] = useState<AdoptionFilter>("all");
@@ -69,7 +80,7 @@ export const ClientList = () => {
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
   const { toast } = useToast();
 
-  const fetchClientsAndSchedules = async () => {
+  const fetchClientsAndSchedules = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -82,8 +93,8 @@ export const ClientList = () => {
         createdAt: doc.data().createdAt instanceof Timestamp ? doc.data().createdAt.toDate() : new Date(), // Converte Timestamp
       }));
 
-      // 2. Buscar todos os agendamentos
-      const schedulesCollection = collection(db, "schedules");
+      // 2. Buscar todos os agendamentos da estação selecionada
+      const schedulesCollection = collection(db, season.schedulesCollection);
       const scheduleSnapshot = await getDocs(schedulesCollection);
       const allSchedules: Schedule[] = scheduleSnapshot.docs.map(doc => doc.data() as Schedule);
 
@@ -95,14 +106,13 @@ export const ClientList = () => {
         }
       });
 
-      // 4. Identificar a playlist natalina mais recente de cada cliente.
-      // Quem não possui agendamento Mesclada/100% Natal é considerado não adotante.
+      // 4. Identificar a playlist sazonal mais recente de cada cliente.
+      // Quem não possui agendamento Mesclada/100% da estação é considerado não adotante.
       const normalizeKey = (value?: string) => (value ?? '').trim().toLowerCase();
       const latestPlaylistByClient = new Map<string, Schedule>();
 
       allSchedules.forEach(schedule => {
-        const broadcast = schedule.broadcast?.trim();
-        if (broadcast !== 'Mesclada' && broadcast !== '100% Natal') return;
+        if (!isAdoptionBroadcast(schedule.broadcast, season)) return;
         if (schedule.status === 'cancelled') return;
 
         const clientKey = normalizeKey(schedule.client || schedule.clientName);
@@ -123,9 +133,7 @@ export const ClientList = () => {
         return {
           ...client,
           activeSchedules: activeSchedulesMap.get(client.name) || 0,
-          adoptionPlaylist: latestPlaylist
-            ? (latestPlaylist.broadcast?.trim() === '100% Natal' ? '100% Natal' : 'Mesclada')
-            : null,
+          adoptionPlaylist: getAdoptionPlaylist(latestPlaylist?.broadcast, season),
         };
       });
 
@@ -139,29 +147,32 @@ export const ClientList = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [season]);
 
   useEffect(() => {
     fetchClientsAndSchedules();
-  }, []);
+  }, [fetchClientsAndSchedules]);
 
   const handleDeleteClient = async (clientId: string, clientName: string) => {
-    if (!window.confirm(`Tem certeza que deseja excluir o cliente "${clientName}" e todos os seus agendamentos?`)) {
+    if (!window.confirm(`Tem certeza que deseja excluir o cliente "${clientName}" e todos os seus agendamentos de todas as estações?`)) {
       return;
     }
     try {
-      // 1. Excluir agendamentos associados a este cliente
-      const schedulesRef = collection(db, "schedules");
-      const q = query(schedulesRef, where("client", "==", clientId));
-      const querySnapshot = await getDocs(q);
-      const deletePromises = querySnapshot.docs.map(sDoc => deleteDoc(doc(db, "schedules", sDoc.id)));
-      await Promise.all(deletePromises);
+      // 1. Excluir agendamentos associados a este cliente em todas as estações
+      await Promise.all(
+        SEASON_LIST.map(async (seasonConfig) => {
+          const schedulesRef = collection(db, seasonConfig.schedulesCollection);
+          const q = query(schedulesRef, where("client", "==", clientId));
+          const querySnapshot = await getDocs(q);
+          await Promise.all(querySnapshot.docs.map(sDoc => deleteDoc(sDoc.ref)));
+        }),
+      );
 
       // 2. Excluir o cliente
       await deleteDoc(doc(db, "clients", clientId));
       toast({
         title: "Sucesso!",
-        description: `Cliente "${clientName}" e seus agendamentos excluídos com sucesso.`, 
+        description: `Cliente "${clientName}" e seus agendamentos de todas as estações foram excluídos com sucesso.`,
       });
       fetchClientsAndSchedules(); // Recarrega a lista após a exclusão
     } catch (err) {
@@ -267,7 +278,7 @@ export const ClientList = () => {
                       <div className={`text-xs ${client.activeSchedules > 0 ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>
                         {client.activeSchedules} agendamento{client.activeSchedules !== 1 ? 's' : ''} ativo{client.activeSchedules !== 1 ? 's' : ''}
                       </div>
-                      <Badge className={getAdoptionBadgeColor(client.adoptionPlaylist)}>
+                      <Badge className={getAdoptionBadgeColor(client.adoptionPlaylist, season.fullPlaylist)}>
                         {client.adoptionPlaylist ?? "Não adotou"}
                       </Badge>
                     </div>
@@ -341,9 +352,9 @@ export const ClientList = () => {
             {searchTerm
               ? "Tente ajustar os termos da busca"
               : adoptionFilter === 'adopted'
-                ? "Nenhum cliente com playlist natalina cadastrada."
+                ? `Nenhum cliente com ${season.playlistContextLabel} cadastrada.`
                 : adoptionFilter === 'not-adopted'
-                  ? "Todos os clientes cadastrados adotaram uma playlist natalina."
+                  ? `Todos os clientes cadastrados adotaram uma ${season.playlistContextLabel}.`
                   : "Comece importando sua planilha de clientes"}
           </p>
         </div>

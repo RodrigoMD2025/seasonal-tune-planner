@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { doc, updateDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { useSeason } from '@/contexts/SeasonContext';
 
 // Interface alinhada com a nova estrutura de dados
 interface Schedule {
@@ -35,6 +36,7 @@ interface EditScheduleDialogProps {
 
 export const EditScheduleDialog = ({ open, onOpenChange, scheduleToEdit, onScheduleUpdated }: EditScheduleDialogProps) => {
   const { toast } = useToast();
+  const { season } = useSeason();
   const [formData, setFormData] = useState<Partial<Schedule>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -74,7 +76,7 @@ export const EditScheduleDialog = ({ open, onOpenChange, scheduleToEdit, onSched
     setIsSubmitting(true);
 
     try {
-      const scheduleRef = doc(db, "schedules", scheduleToEdit.id);
+      const scheduleRef = doc(db, season.schedulesCollection, scheduleToEdit.id);
       await updateDoc(scheduleRef, {
         ...formData,
         observation: (formData.observation || '').trim(),
@@ -138,8 +140,8 @@ export const EditScheduleDialog = ({ open, onOpenChange, scheduleToEdit, onSched
                 <Select value={formData.broadcast || ''} onValueChange={(value) => handleChange('broadcast', value)}>
                   <SelectTrigger><SelectValue placeholder="Selecione o tipo" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Mesclada">Mesclada (Repertório base + Músicas de Natal)</SelectItem>
-                    <SelectItem value="100% Natal">100% Natal</SelectItem>
+                    <SelectItem value="Mesclada">{season.mixedPlaylistDescription}</SelectItem>
+                    <SelectItem value={season.fullPlaylist}>{season.fullPlaylist}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -152,7 +154,7 @@ export const EditScheduleDialog = ({ open, onOpenChange, scheduleToEdit, onSched
                   id="edit-observation"
                   value={formData.observation || ''}
                   onChange={(e) => handleChange('observation', e.target.value)}
-                  placeholder="Descreva alguma particularidade na personalização da playlist natalina deste cliente."
+                  placeholder={`Descreva alguma particularidade na personalização da ${season.playlistContextLabel} deste cliente.`}
                   className="mt-2 resize-y"
                   rows={3}
                 />

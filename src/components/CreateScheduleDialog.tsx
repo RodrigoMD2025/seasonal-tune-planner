@@ -14,6 +14,7 @@ import { formatDate } from "@/lib/date-utils";
 
 import { collection, addDoc, getDocs, query, where, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { useSeason } from '@/contexts/SeasonContext';
 
 interface Period {
   id: string;
@@ -45,6 +46,7 @@ interface CreateScheduleDialogProps {
 
 export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialogProps) => {
   const { toast } = useToast();
+  const { season } = useSeason();
   const [selectedClient, setSelectedClient] = useState<string>("");
   const [musicStyle, setMusicStyle] = useState<string>("");
   const [periods, setPeriods] = useState<Period[]>([]); // Começa vazio
@@ -80,7 +82,10 @@ export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialo
       }
       setLoadingExisting(true);
       try {
-        const q = query(collection(db, "schedules"), where("client", "==", selectedClient));
+        const q = query(
+          collection(db, season.schedulesCollection),
+          where("client", "==", selectedClient),
+        );
         const scheduleSnapshot = await getDocs(q);
         const schedulesList = scheduleSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }) as ExistingSchedule);
         setExistingSchedules(schedulesList);
@@ -89,7 +94,7 @@ export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialo
     };
 
     fetchExistingSchedules();
-  }, [selectedClient, clients]);
+  }, [selectedClient, clients, season]);
 
   const addPeriod = () => setPeriods([...periods, { id: Date.now().toString(), startDate: "", endDate: "", playlistTypes: [], broadcast: "", observation: "" }]);
   const removePeriod = (id: string) => setPeriods(periods.filter(p => p.id !== id));
@@ -121,7 +126,7 @@ export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialo
     }
 
     try {
-      const schedulesCollection = collection(db, "schedules");
+      const schedulesCollection = collection(db, season.schedulesCollection);
       const creationPromises = validPeriods.map((period, index) => addDoc(schedulesCollection, {
         client: clientData.id,
         clientName: clientData.name,
@@ -217,7 +222,7 @@ export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialo
                     </div>
                     <div>
                       <Label>Tipo de Veiculação</Label>
-                      <Select value={period.broadcast} onValueChange={(value) => updatePeriod(period.id, 'broadcast', value)}><SelectTrigger><SelectValue placeholder="Selecione o tipo" /></SelectTrigger><SelectContent><SelectItem value="Mesclada">Mesclada</SelectItem><SelectItem value="100% Natal">100% Natal</SelectItem></SelectContent></Select>
+                      <Select value={period.broadcast} onValueChange={(value) => updatePeriod(period.id, 'broadcast', value)}><SelectTrigger><SelectValue placeholder="Selecione o tipo" /></SelectTrigger><SelectContent><SelectItem value="Mesclada">{season.mixedPlaylistDescription}</SelectItem><SelectItem value={season.fullPlaylist}>{season.fullPlaylist}</SelectItem></SelectContent></Select>
                     </div>
                     <div>
                       <Label htmlFor={`c-obs-${period.id}`}>
@@ -227,7 +232,7 @@ export const CreateScheduleDialog = ({ open, onOpenChange }: CreateScheduleDialo
                         id={`c-obs-${period.id}`}
                         value={period.observation}
                         onChange={(e) => updatePeriod(period.id, 'observation', e.target.value)}
-                        placeholder="Descreva alguma particularidade na personalização da playlist natalina deste cliente."
+                        placeholder={`Descreva alguma particularidade na personalização da ${season.playlistContextLabel} deste cliente.`}
                         className="mt-2 resize-y"
                         rows={3}
                       />
