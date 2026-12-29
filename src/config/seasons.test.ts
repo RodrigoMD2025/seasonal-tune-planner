@@ -38,4 +38,16 @@ describe('season configuration', () => {
     expect(getAdoptionPlaylist('100% Carnaval', carnaval)).toBe('100% Carnaval');
     expect(getAdoptionPlaylist('100% Natal', carnaval)).toBeNull();
   });
+
+  test('defines distinct seasonal login themes', () => {
+    expect(SEASONS.natal.loginTheme.panelClass).toContain('from-emerald-800');
+    expect(SEASONS.carnaval.loginTheme.panelClass).toContain('from-purple-800');
+    expect(SEASONS['sao-joao'].loginTheme.panelClass).toContain('from-red-900');
+
+    const panelClasses = new Set(SEASON_LIST.map(season => season.loginTheme.panelClass));
+    expect(panelClasses.size).toBe(3);
+
+    const buttonClasses = new Set(SEASON_LIST.map(season => season.loginTheme.buttonClass));
+    expect(buttonClasses.size).toBe(3);
+  });
 });
