@@ -2,11 +2,20 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Acesso permitido somente para usuários autenticados no Firebase Auth.
-    // Antes desta regra, o banco aceitava leitura e exclusão anônimas
-    // (apenas com a API key pública do app).
+
+    // Lista de administradores: um documento por usuário autorizado,
+    // com o ID do documento igual ao UID do Firebase Auth.
+    // Nenhum cliente lê ou altera esta coleção; ela é gerenciada
+    // somente pelo console do Firebase.
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+
+    // Todo o restante: somente usuários cujo UID exista em /admins.
+    // Autenticar não basta; é preciso estar na lista.
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
   }
 }
