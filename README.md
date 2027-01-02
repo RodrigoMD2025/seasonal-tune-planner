@@ -9,6 +9,36 @@ Sistema web para **agendamento e gerenciamento de playlists sazonais de Natal, C
 
 🌐 **Aplicação publicada:** [rodrigomd2025.github.io/seasonal-tune-planner](https://rodrigomd2025.github.io/seasonal-tune-planner/)
 
+![Dashboard do Agendador de Playlists Sazonais com dados fictícios](docs/screenshots/dashboard.png)
+
+> Prints internos com dados fictícios de demonstração.
+
+## 🖥️ Telas internas
+
+### Dashboard
+
+Métricas de validade próxima, clientes agendados, novos agendamentos e progresso da veiculação, com adesão por playlist.
+
+![Dashboard com dados fictícios](docs/screenshots/dashboard.png)
+
+### Gestão semanal
+
+Validades e veiculações da semana, com status e marcação de tratamento.
+
+![Gestão semanal com dados fictícios](docs/screenshots/gestao-semanal.png)
+
+### Agendamentos
+
+Lista de clientes, períodos, playlists e status automático de veiculação.
+
+![Agendamentos com dados fictícios](docs/screenshots/agendamentos.png)
+
+### Relatórios
+
+Filtros por período, status, playlist e cliente, indicadores de adesão e exportação.
+
+![Relatórios com dados fictícios](docs/screenshots/relatorios.png)
+
 ---
 
 ## 📸 Página Inicial
