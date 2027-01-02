@@ -53,15 +53,6 @@ A tela de login se adapta à estação selecionada: painel lateral, fundos, camp
 
 ---
 
-## 🎬 Apresentação do Projeto
-
-<div align="center">
-  <img src="assets/videos/gifs/apresentacao.gif" alt="Demonstração do dashboard do sistema" width="720">
-  <br><sub>Demonstração do dashboard em GIF</sub>
-</div>
-
----
-
 ## 🎯 Problema de Negócio
 
 O acompanhamento das playlists sazonais veiculadas para os clientes exigia controle manual de múltiplos períodos, datas de início e término, status de veiculação e diferentes temporadas (Natal, Carnaval e São João).
